@@ -1,0 +1,932 @@
+<!DOCTYPE html>
+<html lang="zh-CN" class="no-js">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>3D 网络拓扑 · syscall.cn 家庭实验室</title>
+<meta name="description" content="syscall.cn 家庭实验室三维网络拓扑：拖拽旋转、点击节点查看设备信息与运行服务。">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#080b12" media="(prefers-color-scheme:dark)">
+<meta name="theme-color" content="#eef1f7" media="(prefers-color-scheme:light)">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23080b12'/%3E%3Ccircle cx='16' cy='16' r='5' fill='none' stroke='%234d9fff' stroke-width='2'/%3E%3Ccircle cx='16' cy='16' r='2' fill='%232fd48a'/%3E%3C/svg%3E">
+<style>
+:root{
+  color-scheme:dark;
+  --bg:#080b12;--bg-2:#0d121c;--panel:rgba(255,255,255,.045);--panel-hi:rgba(255,255,255,.08);
+  --line:rgba(255,255,255,.10);--line-hi:rgba(255,255,255,.2);
+  --txt:#e8edf7;--txt-dim:#9aa8bd;--txt-faint:#6b788f;
+  --acc:#4d9fff;--acc-2:#7c5cff;--ok:#2fd48a;--warn:#ffb454;--bad:#ff5f57;
+  --nav-bg:rgba(8,11,18,.74);
+  --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+}
+:root[data-theme="light"]{
+  --bg:#eef1f7;--bg-2:#ffffff;--panel:rgba(16,24,40,.04);--panel-hi:rgba(16,24,40,.07);
+  --line:rgba(16,24,40,.11);--line-hi:rgba(16,24,40,.22);
+  --txt:#0f1729;--txt-dim:#4a5567;--txt-faint:#697586;
+  --acc:#1668e3;--acc-2:#6d3ff0;--ok:#0d9f6e;--warn:#b45309;--bad:#d92d20;
+  --nav-bg:rgba(255,255,255,.8);
+  color-scheme:light;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%}
+body{background:var(--bg);color:var(--txt);font-family:var(--sans);line-height:1.6;-webkit-font-smoothing:antialiased;overflow:hidden}
+a{color:inherit}
+/* ── 导航（与门户同款）── */
+nav{position:fixed;top:0;left:0;right:0;z-index:60;backdrop-filter:blur(20px) saturate(180%);-webkit-backdrop-filter:blur(20px) saturate(180%);background:var(--nav-bg);border-bottom:1px solid var(--line)}
+.nav-in{max-width:1400px;margin:0 auto;padding:0 20px;height:60px;display:flex;align-items:center;gap:24px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:650;letter-spacing:-.2px;font-size:15px;text-decoration:none;white-space:nowrap}
+.brand .dot{width:9px;height:9px;border-radius:50%;background:var(--ok);box-shadow:0 0 12px var(--ok);animation:pulse 2.4s ease-in-out infinite}
+@keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.55;transform:scale(.85)}}
+.brand .dom{font-family:var(--mono);color:var(--acc);font-size:13px;font-weight:500}
+.nav-links{display:flex;gap:2px;margin-left:auto;overflow-x:auto;scrollbar-width:none}
+.nav-links::-webkit-scrollbar{display:none}
+.nav-links a{color:var(--txt-dim);text-decoration:none;font-size:13.5px;padding:7px 13px;border-radius:9px;transition:.2s;white-space:nowrap;position:relative}
+.nav-links a:hover{color:var(--txt);background:var(--panel-hi)}
+.nav-links a.active{color:var(--txt)}
+.nav-links a.active::after{content:"";position:absolute;left:13px;right:13px;bottom:1px;height:2px;border-radius:2px;background:linear-gradient(90deg,var(--acc),var(--acc-2))}
+.theme-btn{flex:0 0 auto;width:34px;height:34px;display:grid;place-items:center;background:var(--panel);border:1px solid var(--line);border-radius:10px;color:var(--txt-dim);cursor:pointer;transition:.2s;font-size:15px;line-height:1;padding:0}
+.theme-btn:hover{color:var(--txt);border-color:var(--line-hi);background:var(--panel-hi)}
+/* ── 舞台 ── */
+#stage{position:fixed;inset:60px 0 0 0;overflow:hidden}
+#gl{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+#gl.grabbing{cursor:grabbing}
+#gl.hot{cursor:pointer}
+.vignette{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse 80% 70% at 50% 45%,transparent 40%,rgba(0,0,0,.45) 100%)}
+:root[data-theme="light"] .vignette{background:radial-gradient(ellipse 80% 70% at 50% 45%,transparent 45%,rgba(16,24,40,.12) 100%)}
+/* 顶部标题 / 图例 */
+.hud{position:absolute;left:26px;top:22px;z-index:5;pointer-events:none;max-width:min(420px,46vw)}
+.hud .eyebrow{display:inline-flex;align-items:center;gap:8px;font-family:var(--mono);font-size:11px;color:var(--acc);background:rgba(77,159,255,.1);border:1px solid rgba(77,159,255,.26);padding:5px 12px;border-radius:100px;letter-spacing:.4px}
+.hud .eyebrow .live{width:6px;height:6px;border-radius:50%;background:var(--ok);box-shadow:0 0 8px var(--ok);animation:pulse 2.4s ease-in-out infinite}
+.hud h1{font-size:clamp(20px,2.4vw,30px);font-weight:700;letter-spacing:-.8px;margin:14px 0 8px;line-height:1.25}
+.hud h1 .grad{background:linear-gradient(100deg,var(--acc),var(--acc-2));-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+.hud p{font-size:13px;color:var(--txt-dim);line-height:1.7;max-width:38ch}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:16px;font-family:var(--mono);font-size:11px;color:var(--txt-faint)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{width:7px;height:7px;border-radius:50%;display:inline-block}
+.lg-ok i{background:var(--ok);box-shadow:0 0 8px var(--ok)}
+.lg-warn i{background:var(--warn)}
+.lg-idle i{background:var(--txt-faint)}
+.lg-link{width:18px;height:2px;border-radius:2px;background:var(--acc);display:inline-block}
+.lg-link.dash{background:repeating-linear-gradient(90deg,var(--acc-2) 0 4px,transparent 4px 8px)}
+/* 工具栏 */
+.toolbar{position:absolute;right:22px;top:20px;z-index:6;display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.tbtn{font-family:var(--sans);font-size:12.5px;color:var(--txt-dim);background:var(--nav-bg);border:1px solid var(--line);padding:8px 13px;border-radius:10px;cursor:pointer;transition:.2s;backdrop-filter:blur(12px);display:inline-flex;align-items:center;gap:7px}
+.tbtn:hover{color:var(--txt);border-color:var(--line-hi);background:var(--panel-hi)}
+.tbtn.on{color:var(--txt);border-color:rgba(77,159,255,.55);background:rgba(77,159,255,.14)}
+.tbtn:focus-visible,.theme-btn:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+/* 提示条 */
+.hint{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);z-index:5;font-family:var(--mono);font-size:11.5px;color:var(--txt-faint);background:var(--nav-bg);border:1px solid var(--line);padding:7px 14px;border-radius:100px;white-space:nowrap;pointer-events:none;backdrop-filter:blur(10px)}
+/* 悬停提示 */
+.tip{position:absolute;z-index:20;pointer-events:none;background:var(--bg-2);border:1px solid var(--line-hi);border-radius:10px;padding:7px 11px;font-size:12px;color:var(--txt);box-shadow:0 12px 30px -10px rgba(0,0,0,.6);opacity:0;transform:translateY(4px);transition:opacity .16s,transform .16s;white-space:nowrap}
+.tip.on{opacity:1;transform:none}
+.tip .t-ip{font-family:var(--mono);font-size:10.5px;color:var(--txt-faint);display:block;margin-top:2px}
+/* 详情面板 */
+.panel{position:absolute;right:22px;top:70px;bottom:22px;width:min(400px,calc(100vw - 44px));z-index:10;background:color-mix(in srgb,var(--bg-2) 92%,transparent);border:1px solid var(--line-hi);border-radius:18px;box-shadow:0 30px 70px -30px rgba(0,0,0,.8);display:flex;flex-direction:column;overflow:hidden;transform:translateX(calc(100% + 40px));opacity:0;visibility:hidden;transition:transform .38s cubic-bezier(.22,.61,.36,1),opacity .3s,visibility .38s}
+@supports not (background:color-mix(in srgb,red 50%,blue)){.panel{background:var(--bg-2)}}
+.panel.open{transform:none;opacity:1;visibility:visible}
+.p-head{display:flex;align-items:flex-start;gap:12px;padding:18px 18px 14px;border-bottom:1px solid var(--line);flex:0 0 auto}
+.p-ico{width:44px;height:44px;flex:0 0 44px;border-radius:12px;display:grid;place-items:center;font-size:20px;background:linear-gradient(150deg,rgba(77,159,255,.2),rgba(124,92,255,.14));border:1px solid var(--line-hi)}
+.p-tt{flex:1;min-width:0}
+.p-name{font-size:15.5px;font-weight:660;letter-spacing:-.3px;line-height:1.35}
+.p-role{font-family:var(--mono);font-size:10.5px;color:var(--acc);margin-top:3px;overflow-wrap:anywhere}
+.p-close{width:28px;height:28px;flex:0 0 28px;display:grid;place-items:center;background:var(--panel);border:1px solid var(--line);border-radius:8px;color:var(--txt-faint);font-size:16px;cursor:pointer;transition:.2s}
+.p-close:hover{color:var(--txt);border-color:var(--line-hi)}
+.p-body{overflow-y:auto;padding:16px 18px 20px;flex:1;min-height:0;overscroll-behavior:contain}
+.p-body::-webkit-scrollbar{width:8px}
+.p-body::-webkit-scrollbar-thumb{background:var(--line-hi);border-radius:8px}
+.p-desc{font-size:13px;color:var(--txt-dim);line-height:1.8;margin-bottom:16px}
+.p-desc b{color:var(--txt);font-weight:600}
+.p-sub{font-family:var(--mono);font-size:10px;color:var(--txt-faint);letter-spacing:1.1px;text-transform:uppercase;margin:16px 0 9px;padding-bottom:6px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px}
+.p-sub:first-child{margin-top:0}
+.p-sub .cnt{color:var(--acc);letter-spacing:0}
+.lv{display:flex;flex-direction:column;gap:8px}
+.lv-top{display:flex;align-items:center;justify-content:space-between;gap:8px;font-family:var(--mono);font-size:10.5px;color:var(--txt-faint);flex-wrap:wrap}
+.pill{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:100px;padding:2px 9px;color:var(--txt-dim)}
+.pill i{width:6px;height:6px;border-radius:50%;background:currentColor}
+.pill.ok{color:var(--ok);border-color:rgba(47,212,138,.4);background:rgba(47,212,138,.08)}
+.pill.warn{color:var(--warn);border-color:rgba(255,180,84,.4);background:rgba(255,180,84,.08)}
+.pill.bad{color:var(--bad);border-color:rgba(255,95,87,.4);background:rgba(255,95,87,.08)}
+.lv-row{display:grid;grid-template-columns:42px 1fr 52px;align-items:center;gap:9px}
+.lv-k{font-family:var(--mono);font-size:10.5px;color:var(--txt-faint)}
+.lv-bar{height:5px;background:var(--panel-hi);border-radius:3px;overflow:hidden}
+.lv-bar i{display:block;height:100%;border-radius:3px;background:var(--acc);transition:width .6s cubic-bezier(.4,0,.2,1)}
+.lv-bar i.w{background:var(--warn)}.lv-bar i.d{background:var(--bad)}
+.lv-v{font-family:var(--mono);font-size:11px;text-align:right;color:var(--txt);font-variant-numeric:tabular-nums}
+.kv{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.kv span{font-family:var(--mono);font-size:10.5px;color:var(--txt-dim);background:var(--panel);border:1px solid var(--line);padding:3px 8px;border-radius:7px}
+.kv b{color:var(--txt);font-weight:520}
+.specs{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:12px}
+.specs dt{font-family:var(--mono);color:var(--txt-faint);white-space:nowrap}
+.specs dd{font-family:var(--mono);color:var(--txt);overflow-wrap:anywhere}
+.svc{list-style:none;display:flex;flex-direction:column;gap:1px}
+.svc li{display:flex;align-items:center;gap:9px;padding:7px 8px;border-radius:8px;font-size:12.5px;transition:.18s;cursor:default}
+.svc li:hover{background:var(--panel)}
+.svc .s-dot{width:6px;height:6px;flex:0 0 6px;border-radius:50%;background:var(--ok);box-shadow:0 0 6px var(--ok)}
+.svc .s-dot.off{background:var(--txt-faint);box-shadow:none}
+.svc .s-n{flex:1;min-width:0;color:var(--txt);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.svc .s-p{font-family:var(--mono);font-size:10.5px;color:var(--txt-faint);white-space:nowrap}
+.notes{list-style:none;display:flex;flex-direction:column;gap:6px}
+.notes li{font-size:12.2px;color:var(--txt-dim);line-height:1.7;padding-left:15px;position:relative}
+.notes li::before{content:"▸";position:absolute;left:0;color:var(--warn);font-size:10px;top:1px}
+.notes li b{color:var(--txt);font-weight:600}
+/* 移动端节点条 */
+.strip{position:absolute;left:0;right:0;bottom:0;z-index:8;display:none;gap:8px;padding:10px 14px calc(10px + env(safe-area-inset-bottom));overflow-x:auto;scrollbar-width:none;background:linear-gradient(to top,var(--bg) 55%,transparent);pointer-events:auto}
+.strip::-webkit-scrollbar{display:none}
+.chip{flex:0 0 auto;display:inline-flex;align-items:center;gap:7px;font-size:12px;color:var(--txt-dim);background:var(--bg-2);border:1px solid var(--line);padding:8px 12px;border-radius:100px;cursor:pointer;white-space:nowrap}
+.chip.sel{color:var(--txt);border-color:rgba(77,159,255,.6);background:rgba(77,159,255,.14)}
+.chip i{width:6px;height:6px;border-radius:50%;background:var(--ok)}
+/* 加载态 */
+#loading{position:absolute;inset:0;z-index:30;display:grid;place-items:center;background:var(--bg);transition:opacity .5s;font-family:var(--mono);font-size:12.5px;color:var(--txt-faint);letter-spacing:.5px}
+#loading.hide{opacity:0;pointer-events:none}
+#loading .ld{display:flex;flex-direction:column;align-items:center;gap:14px}
+.ring{width:34px;height:34px;border-radius:50%;border:2px solid var(--line);border-top-color:var(--acc);animation:spin .9s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+#loading .err{color:var(--bad);max-width:32ch;text-align:center;line-height:1.8}
+@media(prefers-reduced-motion:reduce){.ring{animation:none}.brand .dot,.hud .eyebrow .live{animation:none}}
+@media(max-width:820px){
+  .nav-in{gap:12px;padding:0 14px}
+  .nav-links a{padding:7px 10px;font-size:12.5px}
+  .brand .dom{display:none}
+  .hud{left:14px;top:14px;max-width:calc(100% - 28px)}
+  .hud p{display:none}
+  .hud h1{font-size:19px;margin:9px 0 0}
+  .legend{margin-top:10px;font-size:10px;gap:5px 10px}
+  .toolbar{right:12px;top:auto;bottom:56px;flex-direction:column}
+  .tbtn{padding:7px 10px;font-size:11.5px}
+  .hint{display:none}
+  .strip{display:flex}
+  .panel{left:8px;right:8px;top:auto;bottom:0;width:auto;max-height:66vh;border-radius:18px 18px 0 0;transform:translateY(calc(100% + 20px))}
+  .panel.open{transform:none}
+  .p-head{padding:14px 16px 12px}
+  .p-body{padding:14px 16px 22px}
+  .vignette{display:none}
+}
+@media(max-width:420px){.hud .eyebrow{font-size:10px;padding:4px 10px}}
+</style>
+<script>(function(){var t=null;try{t=localStorage.getItem('theme')}catch(e){}
+if(t!=='light'&&t!=='dark'){try{t=window.matchMedia('(prefers-color-scheme:light)').matches?'light':'dark'}catch(e){t='dark'}}
+try{document.documentElement.setAttribute('data-theme',t)}catch(e){}})();</script>
+</head>
+<body>
+<nav>
+  <div class="nav-in">
+    <a class="brand" href="index.html"><span class="dot"></span>家庭实验室<span class="dom">syscall.cn</span></a>
+    <div class="nav-links">
+      <a href="index.html#topology">平面拓扑</a>
+      <a href="index.html#services">服务清单</a>
+      <a href="index.html#ports">端口映射</a>
+      <a href="topology3d.html" class="active">3D 拓扑</a>
+    </div>
+    <button class="theme-btn" id="themeBtn" type="button" aria-label="切换深浅色模式" title="切换深浅色模式"><span class="tb-ico">☀️</span></button>
+  </div>
+</nav>
+
+<div id="stage">
+  <canvas id="gl" aria-label="三维网络拓扑图：可拖拽旋转、滚轮缩放、点击节点查看详情"></canvas>
+  <div class="vignette"></div>
+
+  <div class="hud">
+    <div class="eyebrow"><span class="live"></span>3D TOPOLOGY · 实时</div>
+    <h1>三维网络拓扑<span class="grad">点击节点探秘</span></h1>
+    <p>从运营商光纤到边缘设备，全部链路立体呈现。悬停高亮，点击节点展开设备参数、实时负载与运行中的服务。</p>
+    <div class="legend">
+      <span class="lg-ok"><i></i>在线</span>
+      <span class="lg-warn"><i></i>异常 / 无指标</span>
+      <span class="lg-idle"><i></i>未知</span>
+      <span><span class="lg-link"></span>数据链路</span>
+      <span><span class="lg-link dash"></span>隧道 / 反代</span>
+    </div>
+  </div>
+
+  <div class="toolbar">
+    <button class="tbtn" id="btnRotate" type="button" aria-pressed="true"><span>⟳</span>自动旋转</button>
+    <button class="tbtn" id="btnReset" type="button"><span>⌖</span>重置视角</button>
+    <a class="tbtn" href="index.html#topology"><span>▤</span>平面视图</a>
+  </div>
+
+  <div class="hint">拖拽旋转 · 滚轮 / 双指缩放 · 点击节点查看详情 · Esc 收起</div>
+
+  <div class="strip" id="strip"></div>
+  <div class="tip" id="tip"></div>
+
+  <aside class="panel" id="panel" role="dialog" aria-modal="false" aria-label="节点详情">
+    <div class="p-head">
+      <div class="p-ico" id="pIco">◈</div>
+      <div class="p-tt"><div class="p-name" id="pName">—</div><div class="p-role" id="pRole">—</div></div>
+      <button class="p-close" id="pClose" type="button" aria-label="收起详情">×</button>
+    </div>
+    <div class="p-body" id="pBody"></div>
+  </aside>
+
+  <div id="loading"><div class="ld"><div class="ring"></div><div id="ldTxt">正在载入三维引擎…</div></div></div>
+</div>
+
+<script>window.__errs=[];
+window.addEventListener("error",function(e){window.__errs.push((e.message||"error")+" @ "+(e.filename||"")+":"+(e.lineno||0));});
+window.addEventListener("unhandledrejection",function(e){window.__errs.push("promise: "+((e.reason&&e.reason.message)||e.reason));});</script>
+<script src="vendor/three.min.js"></script>
+<script>
+/* ══════════════════════════════════════════════════════════════
+   3D 家庭网络拓扑
+   · 数据：节点 / 链路 / 服务（现场实测口径，与平面门户一致）
+   · 实时：/api/load（portal-loadd 每 3s 采样，CGI 只读热缓存）
+   · 交互：拖拽旋转、滚轮缩放、悬停高亮、点击展开面板
+   ══════════════════════════════════════════════════════════════ */
+(function(){
+'use strict';
+
+/* ── 节点数据 ── */
+var NODES=[
+ {k:'net',idx:'N06',ico:'🌐',nm:'Internet 公网',ip:'动态公网 IP',pos:[0,7.0,0],kind:'net',
+  role:'WAN · 运营商动态出口',
+  desc:'中国电信光纤入户，提供<b>动态公网 IP</b>与 IPv4/IPv6 双栈。入站 80/443/22 被上游封锁，因此对外服务一律走高位数端口。',
+  specs:[['运营商','中国电信'],['IPv4','动态 · 光猫 NAT'],['双栈','IPv4 / IPv6 原生'],['入站 80/443','封锁'],['入站 22','封锁'],['可用端口','8887 / 8888 / 20022'],['NAT 类型','Port Restricted Cone']],
+  notes:['家庭出口 80/443 入站被运营商封锁，Let\u2019s Encrypt HTTP-01 不可行，门户证书复用 1.40 的 TrustAsia DV','公网地址随拨号变更，DDNS 需持续同步','本宽带 NAT 为 Port Restricted Cone 且保留源端口'],
+  svc:[]},
+ {k:'ont',idx:'N02',ico:'📡',nm:'光猫 · ZXHN G7615',ip:'192.168.1.1',pos:[0,4.4,0],kind:'cpe',
+  role:'CPE · 电信智能网关',
+  desc:'家庭网络<b>总入口</b>：PPPoE 拨号、NAT、DHCP 与静态端口映射均由它完成，并开放 <b>UPnP IGD</b> 允许内网主机免登录申请入站端口。',
+  specs:[['型号','ZXHN G7615'],['管理地址','192.168.1.1'],['管理面板',':80 / :8080'],['UPnP IGD',':52869（免认证）'],['内置存储','FTP :21 · SMB :445'],['当前映射','8888 / 8887 / 20022 → 1.50'],['DDNS','home.syscall.cn']],
+  notes:['UPnP IGD <b>无需认证</b>即可写入端口规则，8887/8888 映射即由此下发','仅允许调用者为自身 IP 申请映射','无 SSH / telnet，管理仅走 Web 面板'],
+  svc:[{n:'UPnP IGD',p:':52869',s:1},{n:'LuCI 管理面板',p:':80',s:1},{n:'ZTE 原生管理端',p:':8080',s:1},{n:'FTP 文件服务',p:':21',s:1},{n:'SMB 共享',p:':445',s:1}]},
+ {k:'azure',idx:'N09',ico:'☁',nm:'Azure · 海外出口',ip:'20.189.233.13',pos:[-6.6,5.2,-2.0],kind:'cloud',
+  role:'PUBLIC EDGE · 海外出口 / frps',
+  desc:'境外云主机，家庭网络的<b>海外出口</b>。Hysteria2 服务端监听 UDP:443，1.50 与 1.30 的客户端都指向这里；frps 承接外网回连（hebut 的 Navidrome 经 22101 暴露），nginx 同时反代 OpenIM、ZeroTier 与静态文件站。',
+  specs:[['主机名','ubuntu（azure.syscall.cn）'],['公网 IP','20.189.233.13'],['硬件','2 vCPU · AMD EPYC 7763'],['内存','847 MiB'],['系统','Ubuntu 24.04.3 LTS'],['内核','6.14.0-1012-azure'],['磁盘','61 G'],['在线','51 周']],
+  notes:['<b>双 OPi 的 hy2 出口</b>：UDP:443 服务端，:9999 为伪装站','frps :7000，vhost 22002/22003/22101；面板仅监听 127.0.0.1:7500','规格极小（847 MiB / 2 vCPU），nginx + frps + hysteria 共用','对外域名：azure.syscall.cn / openim.syscall.cn / *.attack.chat'],
+  svc:[{n:'Hysteria2 服务端',p:'UDP :443',s:1},{n:'frps 服务端',p:':7000',s:1},{n:'frp vhost 映射',p:':22002/:22003/:22101',s:1},{n:'nginx 多站点',p:':23001-23003',s:1},{n:'OpenIM 反代',p:'openim.syscall.cn',s:1},{n:'ZeroTier 反代',p:':3443',s:1},{n:'文件分发站',p:'file.attack.chat',s:1},{n:'agent-dns 反代',p:'cap.agent-dns.top',s:1},{n:'Let\u2019s Encrypt',p:'ACME :80',s:1}]},
+ {k:'cloud',idx:'N01',ico:'☁',nm:'腾讯云 · 公网锚点',ip:'175.24.167.106',pos:[5.9,5.0,-1.4],kind:'cloud',
+  role:'PUBLIC EDGE · database',
+  desc:'整套网络的<b>公网锚点</b>。nginx 按 Host 分流站点并把 <b>www.syscall.cn</b> 反代回家庭 1.50 门户；同时承载 frp 服务端、BIND 递归解析、MySQL/Redis、RustDesk 中继等基础设施。',
+  specs:[['主机名','database'],['公网 IP','175.24.167.106'],['硬件','2 vCPU · AMD EPYC 7K62'],['系统','Ubuntu 20.04 LTS'],['内存','3.3 GiB'],['磁盘','69 G'],['VPN','tun0 10.8.0.1/24']],
+  notes:['<b>按 Host/SNI 判定</b>：备案域名正常，未备案的 *.syscall.cn 被云备案拦截层劫持','反代链路实测 200 / 32 KB 正常，拦截发生在云边缘而非配置','开放 30+ 监听端口，22/139/445/3306 等在安全组受限'],
+  svc:[{n:'nginx 公网网关',p:':80 / :443',s:1},{n:'frps 服务端',p:':20010',s:1},{n:'BIND 递归 DNS',p:':53',s:1},{n:'MySQL 数据库',p:':3306',s:1},{n:'Redis 缓存',p:':6379',s:1},{n:'RustDesk 中继',p:':21115-21119',s:1},{n:'redroid 云手机',p:':5555',s:1},{n:'抢课系统',p:':15555',s:1},{n:'文件分发站',p:':8080',s:1},{n:'OpenIM 即时通讯',p:':443',s:1},{n:'Samba 文件共享',p:'smbd/nmbd',s:1},{n:'OpenVPN 服务端',p:'openvpn@server',s:1}]},
+ {k:'lan',idx:'N07',ico:'🔀',nm:'局域网总线 · 千兆',ip:'192.168.1.0/24',pos:[0,1.3,0],kind:'lan',
+  role:'LAN BUS · 二层交换',
+  desc:'家庭<b>千兆局域网主干</b>。各节点以 eth0 有线接入光猫交换面，同时启用 wlan0 无线地址作为备用链路，形成有线无线双活。',
+  specs:[['网段','192.168.1.0/24'],['网关','192.168.1.1'],['.3','蒲公英 X1（SD-WAN）'],['.40 / .41','App 节点（有线/无线）'],['.50 / .51','Edge 节点（有线/无线）'],['带宽','千兆']],
+  notes:['地址按功能段规划：.3 组网 / .4x 应用 / .5x 边缘','双网卡同时在线，任一链路故障可快速切换','IPv4 与 IPv6 双栈并行'],
+  svc:[{n:'二层转发（无应用服务）',p:'1000BASE-T',s:1}]},
+ {k:'n50',idx:'N03',ico:'🟢',nm:'Edge · 1.50 边缘节点',ip:'192.168.1.50 / .51',pos:[-6.0,-1.6,1.2],kind:'edge',
+  role:'EDGE · 门户宿主 / 代理出口',
+  desc:'<b>本页宿主</b>，也是网络的代理出口与防护节点：对外提供 nginx 边缘服务与门户站，对内运行 Hysteria2 代理客户端、CrowdSec 防护与 OpenVPN 接入端。',
+  specs:[['型号','Orange Pi Zero 3'],['内核','6.1.31-sun50iw9 · aarch64'],['CPU','4 核 ARM'],['内存','1.9 GiB'],['系统','Ubuntu 22.04.5 LTS'],['磁盘','29 G'],['eth0','192.168.1.50/24'],['wlan0','192.168.1.51/24']],
+  notes:['<b>门户站部署于此</b>：8888 HTTPS，8887 HTTP','Hysteria2 提供本地 SOCKS5(:1080) 与 HTTP(:8080) 代理出口','CrowdSec 与 1.40 LAPI 联动，实时封禁恶意扫描 IP'],
+  svc:[{n:'家庭门户站',p:':8888 HTTPS',s:1},{n:'nginx 边缘网关',p:':80 / :8088',s:1},{n:'Hysteria2 SOCKS5',p:':1080',s:1},{n:'Hysteria2 HTTP',p:':8080',s:1},{n:'CrowdSec bouncer',p:'ipset',s:1},{n:'CrowdSec 封禁墙',p:':8088',s:1},{n:'OpenVPN 客户端',p:'tun0',s:1},{n:'vnStat 流量统计',p:'eth0/wlan0',s:1},{n:'CGI 探针',p:'fcgiwrap',s:1}]},
+ {k:'n40',idx:'N04',ico:'🗄',nm:'App · 1.40 应用存储',ip:'192.168.1.40 / .41',pos:[2.1,-1.6,2.4],kind:'app',
+  role:'APP / STORAGE · 数据中枢',
+  desc:'家庭<b>私有云与数据中枢</b>：Docker 承载 Immich AI 照片库与 OpenList 网盘聚合，通过 frpc 向云端 frps 建反向隧道，同时是 CrowdSec LAPI 决策中心与 DDNS 更新端。',
+  specs:[['型号','Orange Pi Zero 3'],['内核','6.1.31-sun50iw9 · aarch64'],['CPU','4 核 ARM'],['内存','1.9 GiB'],['系统','Ubuntu 22.04.5 LTS'],['磁盘','58 G'],['eth0','192.168.1.40/24'],['wlan0','192.168.1.41/24']],
+  notes:['<b>home.syscall.cn 证书持有方</b>，门户站复用该 TrustAsia DV 证书','Immich 智能搜索为 CLIP ViT-B/32，中文查询需转英文','4 个容器常驻：immich_server / postgres / redis / openlist'],
+  svc:[{n:'Immich 照片库',p:':2283 / :2284',s:1},{n:'OpenList 网盘',p:':5244 / :5245',s:1},{n:'DDNS-GO',p:':9876',s:1},{n:'CrowdSec LAPI',p:':8080',s:1},{n:'Docker 引擎',p:'4 容器',s:1},{n:'frpc 客户端',p:'→ :20010',s:1}]},
+ {k:'n30',idx:'N08',ico:'🛠',nm:'Build · 1.30 9400F',ip:'192.168.1.30',pos:[-2.1,-1.6,3.2],kind:'build',
+  role:'BUILD / STORAGE · x86 构建机',
+  desc:'自建 <b>x86 构建与试验机</b>：承担 Android 打包（ScreenTimeApp）、大规模容器试验，同时是<b>摄像头照片的 NFS 源</b>（1.40 只读挂载）。6 线程 i5-9400F + 15 G 内存 + 916 G 数据盘，局域网内唯一具备完整 Docker 编排能力的主机。',
+  specs:[['主机名','shj9400fserver'],['CPU','Intel i5-9400F · 6 线程'],['内存','15.4 GiB'],['系统','Ubuntu 26.04.1 LTS'],['内核','7.0.0-42-generic'],['系统盘','216 G'],['数据盘','916 G exFAT /mnt/data'],['eth0','192.168.1.30'],['在线','16 天']],
+  notes:['<b>NFS 只读导出</b> /mnt/data/camera-nfs → 1.40，供 Immich 外部库读取','Docker 常驻 101 容器：agent-discovery / DNS 多平面试验栈、capindex、polyglot','Hysteria2 客户端提供 1080 SOCKS5 / 8080 HTTP，出口端为 Azure','Android 构建仅此一台（ARM 机器跑不了 aapt2）'],
+  svc:[{n:'ScreenTime API',p:':18765',s:1},{n:'NFS 摄像头存储',p:':2049 ro',s:1},{n:'agent-dns 试验栈',p:':8053/:5353',s:1},{n:'Plane 控制/数据面',p:':8063/:8064',s:1},{n:'CLIProxyAPI',p:'cliproxyapi',s:1},{n:'Hysteria2 客户端',p:':1080/:8080',s:1},{n:'nginx 构建站',p:':18070/:18090',s:1},{n:'Docker 引擎',p:'101 容器',s:1},{n:'capindex',p:':18071',s:1},{n:'polyglot 服务',p:':18091/:18092',s:1}]},
+ {k:'oray',idx:'N05',ico:'🌫',nm:'SD-WAN · 蒲公英 X1',ip:'192.168.1.3',pos:[6.0,-1.6,0.4],kind:'sdwan',
+  role:'SD-WAN · 异地组网',
+  desc:'贝锐蒲公英 X1 异地组网设备，以 <b>AP 模式 / 二级路由</b>接入。用于跨地域设备互联与内网穿透，无公网 IP，P2P 失败时自动回落中继。',
+  specs:[['型号','Oray 蒲公英 X1'],['管理地址','192.168.1.3'],['工作模式','AP 模式 · 二级路由'],['公网 IP','无'],['组网','P2P 直连 / 中继'],['映射端口','15111 · 4118']],
+  notes:['受限于宽带 NAT 类型（Port Restricted Cone），打洞需对端先发包','P2P 失败自动走 Oray 中继，延迟略高但可用','与其他节点网段隔离，作为独立组网通道'],
+  svc:[{n:'Web 管理后台',p:':80',s:1},{n:'P2P 组网通道',p:':4118',s:1},{n:'端口映射',p:':15111',s:1},{n:'中继转发',p:'Oray 云',s:1}]}
+];
+var LINKS=[
+ {a:'net',b:'ont',t:'wan',l:'运营商光纤 · PPPoE'},
+ {a:'net',b:'cloud',t:'wan',l:'公网出口锚点'},
+ {a:'net',b:'azure',t:'wan',l:'海外出口'},
+ {a:'azure',b:'n50',t:'tun',l:'Hysteria2 隧道'},
+ {a:'azure',b:'n30',t:'tun',l:'Hysteria2 隧道'},
+ {a:'ont',b:'lan',t:'lan',l:'LAN · 千兆'},
+ {a:'lan',b:'n50',t:'lan',l:'eth0 1.50'},
+ {a:'lan',b:'n40',t:'lan',l:'eth0 1.40'},
+ {a:'lan',b:'n30',t:'lan',l:'eth0 1.30'},
+ {a:'lan',b:'oray',t:'lan',l:'AP 二级路由'},
+ {a:'cloud',b:'n40',t:'tun',l:'frp 内网穿透'},
+ {a:'cloud',b:'n50',t:'tun',l:'nginx 反代·门户'}
+];
+var byK={};NODES.forEach(function(n){byK[n.k]=n;});
+
+/* ── 主题色（three 用的具体色值）── */
+var TC={};
+function themeColors(){
+  var light=document.documentElement.getAttribute('data-theme')==='light';
+  TC=light?{
+    bg:0xeef1f7,fog:0xeef1f7,grid1:0xaeb9c9,grid2:0xd2dae5,
+    box:0xf8fafd,edge:0x5b6b80,label:'#0f1729',dim:'#3f4a5a',faint:'#5a6675',
+    link:0x1668e3,tun:0x6d3ff0,ok:'#0d9f6e',warn:'#b45309',bad:'#d92d20',idle:'#697586',
+    glow:0x1668e3,amb:0xffffff,blend:THREE.NormalBlending,linkOp:.82
+  }:{
+    bg:0x080b12,fog:0x080b12,grid1:0x1b2433,grid2:0x141b27,
+    box:0x151d2b,edge:0x3a4a63,label:'#e8edf7',dim:'#9aa8bd',faint:'#6b788f',
+    link:0x4d9fff,tun:0x7c5cff,ok:'#2fd48a',warn:'#ffb454',bad:'#ff5f57',idle:'#6b788f',
+    glow:0x4d9fff,amb:0x4d9fff,blend:THREE.AdditiveBlending,linkOp:.6
+  };
+  return TC;
+}
+themeColors();
+
+/* ── 状态（由 /api/load 更新）── */
+var ST={};   /* k -> {status,metrics,age} */
+function statusColor(k){
+  var s=ST[k];
+  if(!s)return TC.idle;
+  if(s.status==='ok')return TC.ok;
+  if(s.status==='no_metrics')return TC.warn;
+  return TC.bad;
+}
+function statusText(k){
+  var s=ST[k];if(!s)return '未知';
+  if(s.status==='ok')return '在线';
+  if(s.status==='no_metrics')return '无指标面';
+  return '不可达';
+}
+
+var canvas=document.getElementById('gl');
+var panel=document.getElementById('panel');
+var pBody=document.getElementById('pBody');
+var tipEl=document.getElementById('tip');
+var renderer,scene,camera,raycaster,pointer,clock;
+var nodeObjs={},linkObjs=[],particles=[],root,grid;
+var sel=null,hover=null;
+var HOME={theta:0.62,phi:1.13,dist:21.5,x:0.3,y:2.6,z:0.2};
+var cam={theta:HOME.theta,phi:HOME.phi,dist:HOME.dist,tTheta:HOME.theta,tPhi:HOME.phi,tDist:HOME.dist,
+         tgt:new THREE.Vector3(HOME.x,HOME.y,HOME.z),cTgt:new THREE.Vector3(HOME.x,HOME.y,HOME.z)};
+var autoRotate=true,dragging=false,downXY=null,moved=0,lastInteract=0,pointerXY={x:0,y:0},pointerInStage=false;
+
+/* ── 小工具 ── */
+function css(hex){return '#'+('000000'+hex.toString(16)).slice(-6);}
+function glowTex(){
+  var c=document.createElement('canvas');c.width=c.height=128;
+  var g=c.getContext('2d'),r=g.createRadialGradient(64,64,0,64,64,64);
+  r.addColorStop(0,'rgba(255,255,255,.95)');r.addColorStop(.35,'rgba(255,255,255,.35)');
+  r.addColorStop(1,'rgba(255,255,255,0)');
+  g.fillStyle=r;g.fillRect(0,0,128,128);
+  var t=new THREE.CanvasTexture(c);t.encoding=THREE.sRGBEncoding;return t;
+}
+var GLOWTEX=null;
+
+function makeLabel(n){
+  var W=1024,H=300,c=document.createElement('canvas');c.width=W;c.height=H;
+  var g=c.getContext('2d');g.textAlign='center';g.textBaseline='middle';
+  g.fillStyle=TC.label;
+  g.font='600 76px -apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif';
+  g.fillText(n.nm,W/2,78);
+  g.fillStyle=TC.dim;g.font='400 46px ui-monospace,Menlo,monospace';
+  g.fillText(n.ip,W/2,160);
+  g.fillStyle=TC.faint;g.font='400 38px ui-monospace,Menlo,monospace';
+  g.fillText(n.svc.length?(n.svc.length+' 项运行服务'):'链路节点',W/2,232);
+  var t=new THREE.CanvasTexture(c);t.encoding=THREE.sRGBEncoding;t.anisotropy=4;
+  var sp=new THREE.Sprite(new THREE.SpriteMaterial({map:t,transparent:true,depthWrite:false,depthTest:false}));
+  sp.scale.set(5.2,1.52,1);sp.position.set(0,1.62,0);sp.renderOrder=20;
+  return sp;
+}
+
+/* ── 场景构建 ── */
+function buildScene(){
+  scene=new THREE.Scene();
+  scene.background=new THREE.Color(TC.bg);
+  scene.fog=new THREE.Fog(TC.bg,32,72);
+
+  camera=new THREE.PerspectiveCamera(45,canvas.clientWidth/canvas.clientHeight,0.1,200);
+  updateCamera(true);
+
+  scene.add(new THREE.AmbientLight(0xffffff,0.55));
+  var l1=new THREE.PointLight(0x4d9fff,1.5,60,2);l1.position.set(-8,12,10);scene.add(l1);
+  var l2=new THREE.PointLight(0x7c5cff,1.2,60,2);l2.position.set(10,-4,-8);scene.add(l2);
+  var l3=new THREE.DirectionalLight(0xffffff,0.35);l3.position.set(0,10,16);scene.add(l3);
+
+  root=new THREE.Group();scene.add(root);
+
+  grid=new THREE.GridHelper(34,34,TC.grid1,TC.grid2);
+  grid.position.y=-4.2;
+  grid.material.transparent=true;grid.material.opacity=.55;
+  root.add(grid);
+
+  if(!GLOWTEX)GLOWTEX=glowTex();
+
+  /* 链路 */
+  LINKS.forEach(function(L,i){
+    var A=new THREE.Vector3().fromArray(byK[L.a].pos);
+    var B=new THREE.Vector3().fromArray(byK[L.b].pos);
+    var mid=A.clone().add(B).multiplyScalar(.5);
+    mid.y+=Math.abs(A.y-B.y)>.5?0.55:1.5;
+    var curve=new THREE.CatmullRomCurve3([A,mid,B]);
+    var col=L.t==='tun'?TC.tun:TC.link;
+    var tube=new THREE.Mesh(
+      new THREE.TubeGeometry(curve,40,0.036,6,false),
+      new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:TC.linkOp,blending:TC.blend,depthWrite:false})
+    );
+    tube.userData={a:L.a,b:L.b,i:i,base:TC.linkOp};
+    root.add(tube);
+    linkObjs.push({L:L,curve:curve,mesh:tube,col:col});
+
+    /* 链路标题（悬停时显示） */
+    var np=Math.round(curve.getLength()/2.4)+2;
+    for(var p=0;p<np;p++){
+      var s=new THREE.Mesh(new THREE.SphereGeometry(0.055,8,8),
+        new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:.9,blending:TC.blend,depthWrite:false}));
+      s.userData={curve:curve,t:p/np,spd:L.t==='tun'?0.09:0.15,link:i};
+      root.add(s);particles.push(s);
+    }
+  });
+
+  /* 节点 */
+  NODES.forEach(function(n,i){
+    var g=new THREE.Group();g.position.fromArray(n.pos);
+    g.userData={k:n.k,baseY:n.pos[1],phase:i*.9};
+
+    var geo=new THREE.BoxGeometry(1.9,0.78,1.9);
+    var box=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({
+      color:TC.box,metalness:.55,roughness:.35,transparent:true,opacity:.92,
+      emissive:new THREE.Color(statusColor(n.k)),emissiveIntensity:.12
+    }));
+    box.userData={k:n.k};g.add(box);
+
+    var edges=new THREE.LineSegments(new THREE.EdgesGeometry(geo),
+      new THREE.LineBasicMaterial({color:TC.edge,transparent:true,opacity:.85}));
+    edges.scale.setScalar(1.002);g.add(edges);
+
+    /* 内核光点 */
+    var core=new THREE.Mesh(new THREE.SphereGeometry(0.19,16,16),
+      new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.95}));
+    g.add(core);
+    var halo=new THREE.Sprite(new THREE.SpriteMaterial({map:GLOWTEX,color:new THREE.Color(statusColor(n.k)),
+      transparent:true,opacity:.55,blending:THREE.AdditiveBlending,depthWrite:false,depthTest:false}));
+    halo.scale.setScalar(2.6);g.add(halo);
+
+    /* 底部光环 */
+    var ringGeo=new THREE.RingGeometry(1.35,1.5,48);
+    var ring=new THREE.Mesh(ringGeo,new THREE.MeshBasicMaterial({color:new THREE.Color(statusColor(n.k)),
+      transparent:true,opacity:.35,side:THREE.DoubleSide,depthWrite:false}));
+    ring.rotation.x=-Math.PI/2;ring.position.y=-0.55;g.add(ring);
+
+    g.add(makeLabel(n));
+
+    /* 拾取用：透明大球，扩大点击热区 */
+    var hit=new THREE.Mesh(new THREE.SphereGeometry(1.45,12,12),
+      new THREE.MeshBasicMaterial({transparent:true,opacity:0,depthWrite:false}));
+    hit.userData={k:n.k};g.add(hit);
+
+    root.add(g);
+    nodeObjs[n.k]={g:g,box:box,edges:edges,halo:halo,ring:ring,hit:hit,core:core,n:n};
+  });
+
+  /* 背景星点，增强空间感 */
+  var starGeo=new THREE.BufferGeometry(),arr=[];
+  for(var s=0;s<420;s++){
+    arr.push((Math.random()-.5)*70,(Math.random()-.5)*44,(Math.random()-.5)*70);
+  }
+  starGeo.setAttribute('position',new THREE.Float32BufferAttribute(arr,3));
+  var stars=new THREE.Points(starGeo,new THREE.PointsMaterial({color:TC.edge,size:.09,transparent:true,opacity:.55,blending:TC.blend}));
+  root.add(stars);
+
+  applySelectionVisuals();
+}
+
+function disposeScene(){
+  if(!scene)return;
+  root.traverse(function(o){
+    if(o.geometry)o.geometry.dispose();
+    if(o.material){
+      var m=o.material;
+      if(m.map&&m.map!==GLOWTEX)m.map.dispose();
+      m.dispose();
+    }
+  });
+  scene=null;nodeObjs={};linkObjs=[];particles=[];
+}
+
+function updateCamera(instant){
+  var sp=Math.sin(cam.phi),y=Math.cos(cam.phi);
+  camera.position.set(cam.tgt.x+cam.dist*sp*Math.sin(cam.theta),
+                      cam.tgt.y+cam.dist*y,
+                      cam.tgt.z+cam.dist*sp*Math.cos(cam.theta));
+  camera.lookAt(cam.tgt);
+  camera.updateMatrixWorld(true);
+  camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
+  if(instant){cam.cTgt.copy(cam.tgt);}
+}
+
+/* ── 选中与视觉联动 ── */
+function applySelectionVisuals(){
+  var active=sel||hover;
+  NODES.forEach(function(n){
+    var o=nodeObjs[n.k];if(!o)return;
+    var isSel=(sel===n.k),isHover=(hover===n.k);
+    var dim=active&&!isSel&&!isHover&&!connectedTo(n.k,active);
+    o.box.material.opacity=dim?.28:.94;
+    o.edges.material.opacity=dim?.18:.85;
+    o.halo.material.opacity=dim?.12:(isSel?.85:(isHover?.7:.5));
+    o.ring.material.opacity=dim?.08:(isSel?.85:.3);
+    o.ring.scale.setScalar(isSel?1.14:1);
+    o.g.children.forEach(function(c){if(c.isSprite&&c!==o.halo)c.material.opacity=dim?.25:(isSel||isHover?1:.92);});
+  });
+  linkObjs.forEach(function(l){
+    var touch=!active||l.L.a===active||l.L.b===active;
+    l.mesh.material.opacity=touch?(active?.95:l.mesh.userData.base):.07;
+  });
+  particles.forEach(function(p){
+    var l=linkObjs[p.userData.link];
+    var touch=!active||l.L.a===active||l.L.b===active;
+    p.material.opacity=touch?.95:.06;
+  });
+}
+function connectedTo(k,active){
+  for(var i=0;i<LINKS.length;i++){
+    var L=LINKS[i];
+    if((L.a===active&&L.b===k)||(L.b===active&&L.a===k))return true;
+  }
+  return false;
+}
+
+/* ── 面板 ── */
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+function bar(v,w,d){
+  v=Math.max(0,Math.min(100,v||0));
+  var cls=v>=d?'d':(v>=w?'w':'');
+  return '<div class="lv-bar"><i class="'+cls+'" style="width:'+v.toFixed(1)+'%"></i></div>';
+}
+function fmtUp(s){
+  if(s==null)return null;
+  var d=Math.floor(s/86400),h=Math.floor(s%86400/3600);
+  return d>0?(d+' 天 '+h+' 时'):(h+' 时 '+Math.floor(s%3600/60)+' 分');
+}
+function renderLive(k){
+  var box=document.getElementById('lvBox');
+  if(!box)return;
+  var s=ST[k];
+  var pillCls='',txt='未知';
+  if(s){
+    if(s.status==='ok'){pillCls='ok';txt='在线 · '+(s.age!=null?s.age.toFixed(0)+'s 前':'实时');}
+    else if(s.status==='no_metrics'){pillCls='warn';txt='无指标面';}
+    else{pillCls='bad';txt='不可达';}
+  }
+  var h='<div class="lv-top"><span class="pill '+pillCls+'"><i></i>'+esc(txt)+'</span>'+
+        '<span>采样 3s · portal-loadd</span></div>';
+  if(!s){box.innerHTML=h+'<div class="kv"><span>正在读取实时数据…</span></div>';return;}
+  var m=s.metrics||{};
+  if(s.status==='no_metrics'||s.status==='unreachable'){
+    var kv=[];
+    if(m.rtt_ms!=null)kv.push('<span>往返 <b>'+m.rtt_ms+' ms</b></span>');
+    if(m.loss_pct!=null)kv.push('<span>丢包 <b>'+m.loss_pct+'%</b></span>');
+    if(m.online!=null)kv.push('<span>在线主机 <b>'+m.online+'</b> / '+m.polled+'</span>');
+    h+=kv.length?'<div class="kv">'+kv.join('')+'</div>':'<div class="kv"><span>闭源设备 · 无可读指标</span></div>';
+    box.innerHTML=h;return;
+  }
+  var rows=[['CPU','cpu_pct'],['内存','mem_pct'],['磁盘','disk_pct']],any=false;
+  rows.forEach(function(r){
+    var v=m[r[1]];if(v==null)return;
+    any=true;
+    h+='<div class="lv-row"><span class="lv-k">'+r[0]+'</span>'+bar(v,70,90)+
+       '<span class="lv-v">'+v.toFixed(1)+'%</span></div>';
+  });
+  if(!any)h+='<div class="kv"><span>首轮采样中</span></div>';
+  var kv=[];
+  if(m.load1!=null)kv.push('<span>负载 <b>'+m.load1+'</b>'+(m.cores?' / '+m.cores+' 核':'')+'</span>');
+  if(m.mem_used!=null)kv.push('<span>内存 <b>'+m.mem_used+' / '+m.mem_total+' MiB</b></span>');
+  if(m.disk_used!=null)kv.push('<span>磁盘 <b>'+m.disk_used+' / '+m.disk_total+' GiB</b></span>');
+  if(m.temp_c!=null)kv.push('<span>温度 <b>'+m.temp_c+' ℃</b></span>');
+  var up=fmtUp(m.uptime_s);if(up)kv.push('<span>在线 <b>'+up+'</b></span>');
+  if(m.net)Object.keys(m.net).forEach(function(i){
+    var r=m.net[i];if(r&&r.rx_kbps!=null)
+      kv.push('<span>'+esc(i)+' ↓<b>'+r.rx_kbps+'</b> ↑<b>'+r.tx_kbps+'</b> kbps</span>');
+  });
+  if(kv.length)h+='<div class="kv">'+kv.join('')+'</div>';
+  box.innerHTML=h;
+}
+
+function openPanel(k){
+  var n=byK[k];if(!n)return;
+  sel=k;
+  document.getElementById('pIco').textContent=n.ico;
+  document.getElementById('pName').textContent=n.nm;
+  document.getElementById('pRole').textContent=n.idx+' · '+n.role;
+  var svcHtml='';
+  if(n.svc.length){
+    svcHtml='<div class="p-sub">运行服务<span class="cnt">'+n.svc.length+'</span></div><ul class="svc">'+
+      n.svc.map(function(s){
+        return '<li><span class="s-dot'+(s.s?'':' off')+'"></span><span class="s-n">'+esc(s.n)+
+               '</span><span class="s-p">'+esc(s.p)+'</span></li>';
+      }).join('')+'</ul>';
+  }else{
+    svcHtml='<div class="p-sub">运行服务<span class="cnt">0</span></div><div class="kv"><span>纯链路节点，不承载应用服务</span></div>';
+  }
+  pBody.innerHTML=
+    '<p class="p-desc">'+n.desc+'</p>'+
+    svcHtml+
+    '<div class="p-sub">实时负载</div><div class="lv" id="lvBox"></div>'+
+    '<div class="p-sub">设备参数</div><dl class="specs">'+
+      n.specs.map(function(s){return '<dt>'+esc(s[0])+'</dt><dd>'+s[1]+'</dd>';}).join('')+'</dl>'+
+    '<div class="p-sub">要点说明</div><ul class="notes">'+
+      n.notes.map(function(t){return '<li>'+t+'</li>';}).join('')+'</ul>';
+  renderLive(k);
+  panel.classList.add('open');
+  pBody.scrollTop=0;
+  tipEl.classList.remove('on');
+
+  /* 相机聚焦该节点：桌面端把节点偏置到面板左侧，防止被遮挡 */
+  var offPx=(canvas.clientWidth>900&&window.innerWidth>820)?210:0;
+  var wpp=2*cam.tDist*Math.tan(camera.fov*Math.PI/360)/Math.max(1,canvas.clientHeight);
+  var right=new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld,0);
+  cam.tgt.set(n.pos[0]+right.x*offPx*wpp,n.pos[1],n.pos[2]+right.z*offPx*wpp);
+  cam.tDist=Math.max(7.2,Math.min(11,cam.dist));
+  autoRotate=false;syncRotateBtn();
+
+  document.querySelectorAll('.chip').forEach(function(c){c.classList.toggle('sel',c.dataset.k===k);});
+  applySelectionVisuals();
+  try{history.replaceState(null,'','#'+k);}catch(e){}
+}
+function closePanel(){
+  sel=null;panel.classList.remove('open');tipEl.classList.remove('on');
+  document.querySelectorAll('.chip').forEach(function(c){c.classList.remove('sel');});
+  cam.tgt.set(HOME.x,HOME.y,HOME.z);cam.tDist=HOME.dist;
+  applySelectionVisuals();
+  try{history.replaceState(null,'','#');}catch(e){}
+}
+
+/* ── 交互：拖拽 / 滚轮 / 触摸 ── */
+function setPointer(e){
+  var r=canvas.getBoundingClientRect();
+  pointerXY.x=e.clientX-r.left;pointerXY.y=e.clientY-r.top;
+  pointer.set(((e.clientX-r.left)/r.width)*2-1,-((e.clientY-r.top)/r.height)*2+1);
+}
+function pick(){
+  if(!scene)return null;
+  raycaster.setFromCamera(pointer,camera);
+  var hits=raycaster.intersectObjects(root.children,true);
+  for(var i=0;i<hits.length;i++){
+    var o=hits[i].object;
+    if(o.userData&&o.userData.k)return o.userData.k;
+  }
+  return null;
+}
+
+function onDown(e){
+  dragging=true;moved=0;downXY={x:e.clientX,y:e.clientY};
+  canvas.classList.add('grabbing');
+  if(canvas.setPointerCapture&&e.pointerId!=null){try{canvas.setPointerCapture(e.pointerId);}catch(err){}}
+}
+function onMove(e){
+  setPointer(e);pointerInStage=true;
+  if(dragging&&downXY){
+    var dx=e.clientX-downXY.x,dy=e.clientY-downXY.y;
+    moved+=Math.abs(dx)+Math.abs(dy);
+    cam.tTheta-=dx*0.006;
+    cam.tPhi=Math.max(0.28,Math.min(1.52,cam.tPhi-Math.sign(dy)*Math.abs(dy)*0.004));
+    cam.theta=THREE.MathUtils.lerp(cam.theta,cam.tTheta,.5);
+    cam.phi=THREE.MathUtils.lerp(cam.phi,cam.tPhi,.5);
+    downXY={x:e.clientX,y:e.clientY};
+    lastInteract=performance.now();
+    tipEl.classList.remove('on');
+    return;
+  }
+  /* 触屏设备不显示悬停气泡（tap 后残留会遮挡内容） */
+  if(window.matchMedia('(hover:none)').matches){return;}
+  /* 悬停 */
+  var k=pick();
+  if(k!==hover){
+    hover=k;
+    canvas.classList.toggle('hot',!!k);
+    applySelectionVisuals();
+  }
+  if(k){
+    var n=byK[k];
+    tipEl.innerHTML=esc(n.nm)+'<span class="t-ip">'+esc(n.ip)+' · '+statusText(k)+' · '+n.svc.length+' 服务</span>';
+    tipEl.style.left=Math.min(pointerXY.x+16,canvas.clientWidth-230)+'px';
+    tipEl.style.top=(pointerXY.y+18)+'px';
+    tipEl.classList.add('on');
+  }else{
+    tipEl.classList.remove('on');
+  }
+}
+function onUp(e){
+  if(!dragging)return;
+  dragging=false;canvas.classList.remove('grabbing');
+  if(moved<6){
+    var k=pick();
+    if(k){ if(sel===k)closePanel(); else openPanel(k); }
+    else if(sel) closePanel();
+  }
+  downXY=null;
+}
+canvas.addEventListener('pointerdown',onDown);
+canvas.addEventListener('pointermove',onMove);
+canvas.addEventListener('pointerup',onUp);
+canvas.addEventListener('pointercancel',function(){dragging=false;downXY=null;canvas.classList.remove('grabbing');});
+canvas.addEventListener('pointerleave',function(){pointerInStage=false;hover=null;tipEl.classList.remove('on');applySelectionVisuals();});
+canvas.addEventListener('wheel',function(e){
+  e.preventDefault();
+  cam.tDist=Math.max(8,Math.min(34,cam.tDist+e.deltaY*0.014));
+  lastInteract=performance.now();
+},{passive:false});
+/* 双指缩放 */
+var pinch=null;
+canvas.addEventListener('touchstart',function(e){
+  if(e.touches.length===2){
+    var dx=e.touches[0].clientX-e.touches[1].clientX,dy=e.touches[0].clientY-e.touches[1].clientY;
+    pinch=Math.sqrt(dx*dx+dy*dy);
+  }
+},{passive:true});
+canvas.addEventListener('touchmove',function(e){
+  if(e.touches.length===2&&pinch){
+    var dx=e.touches[0].clientX-e.touches[1].clientX,dy=e.touches[0].clientY-e.touches[1].clientY;
+    var d=Math.sqrt(dx*dx+dy*dy);
+    cam.tDist=Math.max(8,Math.min(34,cam.tDist*(pinch/Math.max(1,d))));
+    pinch=d;
+  }
+},{passive:true});
+canvas.addEventListener('touchend',function(){pinch=null;},{passive:true});
+window.addEventListener('keydown',function(e){if(e.key==='Escape'&&sel)closePanel();});
+document.getElementById('pClose').addEventListener('click',closePanel);
+
+/* 工具栏 */
+var btnRotate=document.getElementById('btnRotate');
+function syncRotateBtn(){
+  btnRotate.classList.toggle('on',autoRotate);
+  btnRotate.setAttribute('aria-pressed',autoRotate?'true':'false');
+}
+btnRotate.addEventListener('click',function(){
+  autoRotate=!autoRotate;syncRotateBtn();lastInteract=performance.now();
+});
+document.getElementById('btnReset').addEventListener('click',function(){
+  cam.tTheta=HOME.theta;cam.tPhi=HOME.phi;cam.tDist=HOME.dist;
+  cam.tgt.set(HOME.x,HOME.y,HOME.z);
+});
+
+/* 移动端节点条 */
+var strip=document.getElementById('strip');
+strip.innerHTML=NODES.map(function(n){
+  return '<button class="chip" data-k="'+n.k+'" type="button"><i></i>'+esc(n.nm)+'</button>';
+}).join('');
+strip.addEventListener('click',function(e){
+  var c=e.target.closest('.chip');if(!c)return;
+  var k=c.dataset.k;
+  if(sel===k)closePanel(); else openPanel(k);
+});
+
+/* ── 实时数据 ── */
+var LIVE={timer:null,fail:0};
+function fetchLive(){
+  fetch('/api/load',{cache:'no-store'}).then(function(r){
+    var ct=r.headers.get('content-type')||'';
+    if(!r.ok)throw new Error('HTTP '+r.status);
+    if(ct.indexOf('json')<0)throw new Error('接口未接入');
+    return r.json();
+  }).then(function(j){
+    if(j&&j.nodes){
+      var now=Date.now()/1000;
+      Object.keys(j.nodes).forEach(function(k){
+        var v=j.nodes[k]||{};
+        ST[k]={status:v.status,metrics:v.metrics||{},age:(j.ts?Math.max(0,now-j.ts):null)};
+      });
+      LIVE.fail=0;
+      paintStatus();
+      if(sel)renderLive(sel);
+    }
+  }).catch(function(){LIVE.fail++;paintStatus();});
+  LIVE.timer=setTimeout(fetchLive,6000);
+}
+function paintStatus(){
+  NODES.forEach(function(n){
+    var o=nodeObjs[n.k];if(!o)return;
+    var c=new THREE.Color(statusColor(n.k));
+    o.halo.material.color.copy(c);
+    o.ring.material.color.copy(c);
+    o.box.material.emissive.copy(c);
+  });
+  document.querySelectorAll('.chip').forEach(function(c){
+    var i=c.querySelector('i');
+    if(i)i.style.background=statusText(c.dataset.k)==='在线'?'var(--ok)':
+      (statusText(c.dataset.k)==='未知'?'var(--txt-faint)':'var(--warn)');
+  });
+}
+
+/* ── 渲染循环 ── */
+var stillMode=/[?&]still=1/.test(location.search),stillFrames=0;
+function animate(){
+  requestAnimationFrame(animate);
+  var t=clock.getElapsedTime();
+  if(!scene)return;
+  if(document.hidden)return;
+  if(stillMode&&stillFrames>6)return;
+  stillFrames++;
+
+  /* 自动旋转（有选中 / 正在拖拽 / 刚交互 停顿） */
+  if(autoRotate&&!dragging&&!sel&&performance.now()-lastInteract>2600){
+    cam.tTheta+=0.0016;cam.theta=THREE.MathUtils.lerp(cam.theta,cam.tTheta,.06);
+  }
+  cam.theta=THREE.MathUtils.lerp(cam.theta,cam.tTheta,.09);
+  cam.phi=THREE.MathUtils.lerp(cam.phi,cam.tPhi,.09);
+  cam.dist=THREE.MathUtils.lerp(cam.dist,cam.tDist,.09);
+  cam.cTgt.lerp(cam.tgt,.08);
+  updateCamera(false);
+
+  /* 节点浮动 + 选中旋转光环 */
+  NODES.forEach(function(n){
+    var o=nodeObjs[n.k];if(!o)return;
+    o.g.position.y=o.g.userData.baseY+Math.sin(t*0.9+o.g.userData.phase)*0.07;
+    o.ring.rotation.z=t*0.25;
+    var pulse=sel===n.k?(1+Math.sin(t*2.6)*0.05):1;
+    o.halo.scale.setScalar(2.6*pulse);
+    if(sel===n.k||hover===n.k)o.box.rotation.y=THREE.MathUtils.lerp(o.box.rotation.y,t*0.4,.02);
+  });
+
+  /* 链路流光 */
+  particles.forEach(function(p){
+    p.userData.t=(p.userData.t+p.userData.spd*0.006)%1;
+    p.position.copy(p.userData.curve.getPointAt(p.userData.t));
+  });
+
+  renderer.render(scene,camera);
+}
+
+/* ── 尺寸 ── */
+function resize(){
+  var w=canvas.clientWidth,h=canvas.clientHeight;
+  if(!w||!h)return;
+  renderer.setSize(w,h,false);
+  camera.aspect=w/h;camera.updateProjectionMatrix();
+}
+
+/* ── 主题 ── */
+var _root=document.documentElement;
+function syncThemeBtn(){
+  var b=document.getElementById('themeBtn');if(!b)return;
+  var light=_root.getAttribute('data-theme')==='light';
+  b.querySelector('.tb-ico').textContent=light?'🌙':'☀️';
+  b.title=light?'切换到深色模式':'切换到浅色模式';
+  b.setAttribute('aria-label',b.title);
+}
+function rebuildForTheme(){
+  themeColors();
+  disposeScene();
+  buildScene();
+  paintStatus();
+  if(sel)renderLive(sel);
+  if(renderer){renderer.setClearColor(TC.bg,1);}
+}
+
+/* ── 启动 ── */
+function init(){
+  if(typeof THREE==='undefined'){
+    document.getElementById('ldTxt').innerHTML='<div class="err">三维引擎未加载<br>请检查 vendor/three.min.js</div>';
+    return;
+  }
+  renderer=new THREE.WebGLRenderer({canvas:canvas,antialias:true,alpha:false});
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+  renderer.outputEncoding=THREE.sRGBEncoding;
+  renderer.setSize(canvas.clientWidth,canvas.clientHeight,false);
+
+  raycaster=new THREE.Raycaster();pointer=new THREE.Vector2();clock=new THREE.Clock();
+
+  buildScene();
+  window.addEventListener('resize',resize);
+  document.getElementById('loading').classList.add('hide');
+  animate();
+  try{if(window.matchMedia('(prefers-reduced-motion:reduce)').matches){autoRotate=false;}}catch(e){}
+  syncRotateBtn();
+  syncThemeBtn();
+
+  /* 深浅色按钮 */
+  var b=document.getElementById('themeBtn');
+  b.addEventListener('click',function(){
+    var next=_root.getAttribute('data-theme')==='light'?'dark':'light';
+    _root.setAttribute('data-theme',next);
+    try{localStorage.setItem('theme',next)}catch(e){}
+    syncThemeBtn();rebuildForTheme();
+  });
+  try{window.matchMedia('(prefers-color-scheme:light)').addEventListener('change',function(e){
+    var saved=null;try{saved=localStorage.getItem('theme')}catch(err){}
+    if(saved==='light'||saved==='dark')return;
+    _root.setAttribute('data-theme',e.matches?'light':'dark');
+    syncThemeBtn();rebuildForTheme();
+  })}catch(e){}
+
+  fetchLive();
+  /* 调试/自动化钩子：仅暴露只读状态与坐标换算，不改变交互 */
+  window.__topo3d={
+    nodes:byK,state:ST,
+    open:function(k){openPanel(k);},close:closePanel,
+    selected:function(){return sel;},
+    screenPos:function(k){
+      var n=byK[k];if(!n)return null;
+      var v=new THREE.Vector3().fromArray(n.pos).project(camera);
+      var r=canvas.getBoundingClientRect();
+      return {x:r.left+(v.x*.5+.5)*canvas.clientWidth,y:r.top+(-v.y*.5+.5)*canvas.clientHeight};
+    }
+  };
+
+  /* 深链接 #n50 直接打开该节点 */
+  var hk=location.hash.slice(1);
+  if(hk&&byK[hk])setTimeout(function(){openPanel(hk);},350);
+  document.documentElement.classList.remove('no-js');
+}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);
+else init();
+})();
+</script>
+</body>
+</html>
