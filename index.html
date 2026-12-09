@@ -1326,7 +1326,7 @@ function _syncThemeBtn(){
 <script>
 (function(){
   // 8888 站同源直连 nginx 反代；GitHub 站走 CF Worker
-  var API=(location.hostname==='info.syscall.cn')?'https://family-api.agent-dns.top/api/banned':'/api/banned';
+  var API=(location.hostname==='info.syscall.cn')?'https://family-portal-api.dreamstevealex.workers.dev/api/banned':'/api/banned';
   var el=document.getElementById('ban-live');
   var timer=null;
   function setState(ok,txt){ if(!el) return; el.innerHTML=(ok?'<b>●</b>':'<b>○</b>')+' '+txt; el.classList.toggle('warn',!ok); }
