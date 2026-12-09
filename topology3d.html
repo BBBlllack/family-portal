@@ -770,7 +770,7 @@ strip.addEventListener('click',function(e){
 /* ── 实时数据 ── */
 var LIVE={timer:null,fail:0};
 function fetchLive(){
-  fetch('/api/load',{cache:'no-store'}).then(function(r){
+  fetch((location.hostname==='info.syscall.cn'||/\.github\.io$/.test(location.hostname)?'https://family-portal-api.dreamstevealex.workers.dev':'')+'/api/load',{cache:'no-store'}).then(function(r){
     var ct=r.headers.get('content-type')||'';
     if(!r.ok)throw new Error('HTTP '+r.status);
     if(ct.indexOf('json')<0)throw new Error('接口未接入');

@@ -770,7 +770,8 @@ document.documentElement.classList.remove('no-js');
    * 页面不可见时暂停，恢复可见立即拉一次（省电、省 SSH 扇出）
    * 一切失败都降级为文字提示，绝不留白的破版 */
 const LV={data:null,key:null,timer:null,err:null,loading:false};
-const LV_API='/api/load';
+const API_BASE=(location.hostname==='info.syscall.cn'||/\.github\.io$/.test(location.hostname))?'https://family-portal-api.dreamstevealex.workers.dev':'';
+const LV_API=API_BASE+'/api/load';
 const LV_STALE=12;        /* age 超过此值视为陈旧（4 个采集周期） */
 
 function lvEsc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
