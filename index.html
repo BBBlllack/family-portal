@@ -471,6 +471,12 @@ html[data-theme=dark] #ban-map-canvas .leaflet-tile-pane{filter:invert(1) hue-ro
 .ban-more-wrap{display:flex;align-items:center;justify-content:center;gap:12px;margin-top:14px}
 .ban-loaded{font-size:12.5px;color:var(--txt-dim)}
 #ban-more[disabled]{opacity:.4;cursor:default}
+
+.ban-pages{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
+.ban-pg{background:var(--panel);border:1px solid var(--line);color:var(--txt-dim);border-radius:8px;padding:6px 10px;font-size:12px;cursor:pointer;min-width:32px}
+.ban-pg:hover{border-color:var(--acc);color:var(--acc)}
+.ban-pg.on{background:rgba(77,159,255,.16);border-color:var(--acc);color:var(--acc);font-weight:600}
+.ban-pageinfo{font-size:12.5px;color:var(--txt-dim)}
 </style>
 <script>/* 首帧前决定主题，避免闪白/闪黑；默认跟随系统，手动切换后记忆 */
 (function(){var t=null;try{t=localStorage.getItem('theme')}catch(e){}
@@ -717,15 +723,11 @@ try{document.documentElement.setAttribute('data-theme',t)}catch(e){}})();
         <tbody id="ban-rows"></tbody>
       </table>
     </div>
-    <div id="ban-sentinel" style="height:1px"></div>
-    <div class="ban-more-wrap">
-      <button id="ban-more" class="btn-ghost" type="button">加载更多</button>
-      <span id="ban-loaded" class="ban-loaded">—</span>
-    </div>
-    <div class="ban-pager" hidden>
+    <div class="ban-pager">
       <button id="ban-prev" type="button">上一页</button>
-      <span id="ban-page">—</span>
+      <span id="ban-pages" class="ban-pages"></span>
       <button id="ban-next" type="button">下一页</button>
+      <span id="ban-page" class="ban-pageinfo">—</span>
     </div>
     <p class="ban-hint">数据快照：2026-12-08，来源 1.40 的 fail2ban 数据库（969 IPv4 + 9 IPv6）。点击行可复制 IP。</p>
   </div>
@@ -1210,7 +1212,7 @@ function _syncThemeBtn(){
   const $ = id => document.getElementById(id);
   const PER = 100;
   DATA.sort((a,b)=>{const x=a[1]==='??'?1:0,y=b[1]==='??'?1:0;return x-y || a[1].localeCompare(b[1]) || a[0].localeCompare(b[0]);});
-  let shownCount = 0, q = '', currentList = [], loading = false;
+  let page = 0, q = '', currentList = [];
 
   function mask(ip){ return ip; }
   function filtered(){
@@ -1221,30 +1223,28 @@ function _syncThemeBtn(){
   function rowHtml(r){
     return '<tr class="ban-row" data-ip="' + r[0] + '"><td>' + mask(r[0]) + '</td><td class="m">' + (r[1]||'??') + '</td><td class="m">AS' + (r[2]||'-') + '</td><td>' + (r[3]||'-') + '</td></tr>';
   }
-  function updateLoaded(){
-    var s = document.getElementById('ban-loaded');
-    if (s) s.textContent = '已加载 ' + shownCount + ' / ' + currentList.length + ' 条';
-    var b = document.getElementById('ban-more');
-    if (b) b.disabled = shownCount >= currentList.length;
-  }
-  function loadMore(){
-    if (loading || shownCount >= currentList.length) return;
-    loading = true;
-    var slice = currentList.slice(shownCount, shownCount + PER);
-    var tbody = $('ban-rows');
-    var tmp = document.createElement('tbody');
-    tmp.innerHTML = slice.map(rowHtml).join('');
-    while (tmp.firstChild) tbody.appendChild(tmp.firstChild);
-    shownCount += slice.length;
-    updateLoaded();
-    loading = false;
+  function renderPage(){
+    const pages = Math.max(1, Math.ceil(currentList.length / PER));
+    if (page >= pages) page = pages - 1;
+    if (page < 0) page = 0;
+    const slice = currentList.slice(page * PER, (page + 1) * PER);
+    $('ban-rows').innerHTML = slice.map(rowHtml).join('');
+    $('ban-page').textContent = '第 ' + (page + 1) + ' / ' + pages + ' 页 · 共 ' + currentList.length + ' 条';
+    $('ban-prev').disabled = page === 0;
+    $('ban-next').disabled = page >= pages - 1;
+    const box = $('ban-pages');
+    if (box) {
+      let html = '';
+      for (let i = 0; i < pages; i++) {
+        html += '<button class="ban-pg' + (i === page ? ' on' : '') + '" data-pg="' + i + '" type="button">' + (i + 1) + '</button>';
+      }
+      box.innerHTML = html;
+    }
   }
   function resetList(){
     currentList = filtered().slice();
-    shownCount = 0;
-    $('ban-rows').innerHTML = '';
-    updateLoaded();
-    loadMore();
+    page = 0;
+    renderPage();
   }
   function stat(){
     $('bst-total').textContent = DATA.length;
@@ -1259,6 +1259,12 @@ function _syncThemeBtn(){
       if (!b.hidden) resetList();
     });
     $('ban-q').addEventListener('input', function(){ q = this.value.trim(); resetList(); });
+    $('ban-prev').addEventListener('click', function(){ if (page > 0) { page--; renderPage(); } });
+    $('ban-next').addEventListener('click', function(){ page++; renderPage(); });
+    $('ban-pages').addEventListener('click', function(e){
+      const b = e.target.closest('.ban-pg');
+      if (b) { page = parseInt(b.dataset.pg, 10) || 0; renderPage(); }
+    });
 
     $('ban-rows').addEventListener('click', function(e){
       const tr = e.target.closest('.ban-row');
@@ -1271,16 +1277,6 @@ function _syncThemeBtn(){
   }
   window.__setBannedList=function(rows){ DATA=rows; try{resetList();stat();}catch(e){} };
   if(!$('ban-body').hidden) resetList();
-  // 点击“加载更多”
-  var moreBtn = document.getElementById('ban-more');
-  if (moreBtn) moreBtn.addEventListener('click', loadMore);
-  // 滚动到底自动加载
-  var sentinel = document.getElementById('ban-sentinel');
-  if (sentinel && 'IntersectionObserver' in window) {
-    new IntersectionObserver(function(es){
-      es.forEach(function(e){ if (e.isIntersecting) loadMore(); });
-    }, {rootMargin: '200px'}).observe(sentinel);
-  }
   stat(); bind();
 })();
 </script>
