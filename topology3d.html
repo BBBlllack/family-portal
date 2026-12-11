@@ -66,6 +66,7 @@ nav{position:fixed;top:0;left:0;right:0;z-index:60;backdrop-filter:blur(20px) sa
 .legend i{width:7px;height:7px;border-radius:50%;display:inline-block}
 .lg-ok i{background:var(--ok);box-shadow:0 0 8px var(--ok)}
 .lg-warn i{background:var(--warn)}
+.lg-bad i{background:var(--bad);box-shadow:0 0 8px var(--bad)}
 .lg-idle i{background:var(--txt-faint)}
 .lg-link{width:18px;height:2px;border-radius:2px;background:var(--acc);display:inline-block}
 .lg-link.dash{background:repeating-linear-gradient(90deg,var(--acc-2) 0 4px,transparent 4px 8px)}
@@ -125,6 +126,7 @@ nav{position:fixed;top:0;left:0;right:0;z-index:60;backdrop-filter:blur(20px) sa
 .svc .s-dot{width:6px;height:6px;flex:0 0 6px;border-radius:50%;background:var(--ok);box-shadow:0 0 6px var(--ok)}
 .svc .s-dot.off{background:var(--txt-faint);box-shadow:none}
 .svc .s-n{flex:1;min-width:0;color:var(--txt);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.svc .s-n em{font-style:normal;color:var(--bad);font-family:var(--mono);font-size:10px;margin-left:5px}
 .svc .s-p{font-family:var(--mono);font-size:10.5px;color:var(--txt-faint);white-space:nowrap}
 .notes{list-style:none;display:flex;flex-direction:column;gap:6px}
 .notes li{font-size:12.2px;color:var(--txt-dim);line-height:1.7;padding-left:15px;position:relative}
@@ -192,7 +194,8 @@ try{document.documentElement.setAttribute('data-theme',t)}catch(e){}})();</scrip
     <p>从运营商光纤到边缘设备，全部链路立体呈现。悬停高亮，点击节点展开设备参数、实时负载与运行中的服务。</p>
     <div class="legend">
       <span class="lg-ok"><i></i>在线</span>
-      <span class="lg-warn"><i></i>异常 / 无指标</span>
+      <span class="lg-warn"><i></i>无指标</span>
+      <span class="lg-bad"><i></i>离线 / 不可达</span>
       <span class="lg-idle"><i></i>未知</span>
       <span><span class="lg-link"></span>数据链路</span>
       <span><span class="lg-link dash"></span>隧道 / 反代</span>
@@ -253,15 +256,15 @@ var NODES=[
  {k:'azure',idx:'N09',ico:'☁',nm:'Azure · 海外出口',ip:'20.189.233.13',pos:[-6.6,5.2,-2.0],kind:'cloud',
   role:'PUBLIC EDGE · 海外出口 / frps',
   desc:'境外云主机，家庭网络的<b>海外出口</b>。Hysteria2 服务端监听 UDP:443，1.50 与 1.30 的客户端都指向这里；frps 承接外网回连（hebut 的 Navidrome 经 22101 暴露），nginx 同时反代 OpenIM、ZeroTier 与静态文件站。',
-  specs:[['主机名','ubuntu（azure.syscall.cn）'],['公网 IP','20.189.233.13'],['硬件','2 vCPU · AMD EPYC 7763'],['内存','847 MiB'],['系统','Ubuntu 24.04.3 LTS'],['内核','6.14.0-1012-azure'],['磁盘','61 G'],['在线','51 周']],
+  specs:[['主机名','ubuntu（azure.syscall.cn）'],['公网 IP','20.189.233.13'],['硬件','2 vCPU · AMD EPYC 7763'],['内存','837 MiB（已用 ~437 M）'],['系统','Ubuntu 24.04.3 LTS'],['内核','6.14.0-1012-azure'],['磁盘','61 G（已用 34.9%）'],['在线','5 天 11 小时']],
   notes:['<b>双 OPi 的 hy2 出口</b>：UDP:443 服务端，:9999 为伪装站','frps :7000，vhost 22002/22003/22101；面板仅监听 127.0.0.1:7500','规格极小（847 MiB / 2 vCPU），nginx + frps + hysteria 共用','对外域名：azure.syscall.cn / openim.syscall.cn / *.attack.chat'],
-  svc:[{n:'Hysteria2 服务端',p:'UDP :443',s:1},{n:'frps 服务端',p:':7000',s:1},{n:'frp vhost 映射',p:':22002/:22003/:22101',s:1},{n:'nginx 多站点',p:':23001-23003',s:1},{n:'OpenIM 反代',p:'openim.syscall.cn',s:1},{n:'ZeroTier 反代',p:':3443',s:1},{n:'文件分发站',p:'file.attack.chat',s:1},{n:'agent-dns 反代',p:'cap.agent-dns.top',s:1},{n:'Let\u2019s Encrypt',p:'ACME :80',s:1}]},
+  svc:[{n:'Hysteria2 服务端',p:'UDP :443',s:1},{n:'frps 服务端',p:':7000',s:1},{n:'frp vhost 映射',p:':22002/:22003/:22101',s:1},{n:'nginx 多站点',p:':23001-23003',s:1},{n:'OpenIM 反代',p:'openim.syscall.cn',s:1},{n:'ZeroTier 反代',p:':3443',s:1},{n:'文件分发站',p:'file.attack.chat',s:1},{n:'agent-dns 反代',p:'cap.agent-dns.top',s:0},{n:'Let\u2019s Encrypt',p:'ACME :80',s:1}]},
  {k:'cloud',idx:'N01',ico:'☁',nm:'腾讯云 · 公网锚点',ip:'175.24.167.106',pos:[5.9,5.0,-1.4],kind:'cloud',
   role:'PUBLIC EDGE · database',
-  desc:'整套网络的<b>公网锚点</b>。nginx 按 Host 分流站点并把 <b>www.syscall.cn</b> 反代回家庭 1.50 门户；同时承载 frp 服务端、BIND 递归解析、MySQL/Redis、RustDesk 中继等基础设施。',
-  specs:[['主机名','database'],['公网 IP','175.24.167.106'],['硬件','2 vCPU · AMD EPYC 7K62'],['系统','Ubuntu 20.04 LTS'],['内存','3.3 GiB'],['磁盘','69 G'],['VPN','tun0 10.8.0.1/24']],
-  notes:['<b>按 Host/SNI 判定</b>：备案域名正常，未备案的 *.syscall.cn 被云备案拦截层劫持','反代链路实测 200 / 32 KB 正常，拦截发生在云边缘而非配置','开放 30+ 监听端口，22/139/445/3306 等在安全组受限'],
-  svc:[{n:'nginx 公网网关',p:':80 / :443',s:1},{n:'frps 服务端',p:':20010',s:1},{n:'BIND 递归 DNS',p:':53',s:1},{n:'MySQL 数据库',p:':3306',s:1},{n:'Redis 缓存',p:':6379',s:1},{n:'RustDesk 中继',p:':21115-21119',s:1},{n:'redroid 云手机',p:':5555',s:1},{n:'抢课系统',p:':15555',s:1},{n:'文件分发站',p:':8080',s:1},{n:'OpenIM 即时通讯',p:':443',s:1},{n:'Samba 文件共享',p:'smbd/nmbd',s:1},{n:'OpenVPN 服务端',p:'openvpn@server',s:1}]},
+  desc:'整套网络的<b>公网锚点</b>。nginx 按 Host 分流站点并把 <b>www.syscall.cn</b> 反代回家庭 1.50 门户；同时承载 frp 服务端、BIND 递归解析、Redis、RustDesk 中继等基础设施；MySQL 当前未运行。',
+  specs:[['主机名','database'],['公网 IP','175.24.167.106'],['硬件','2 vCPU · AMD EPYC 7K62'],['系统','Ubuntu 20.04 LTS'],['内存','3.3 GiB（已用 2.1 G）'],['磁盘','68.8 G（已用 81.7%）'],['在线','98 天 9 小时'],['VPN','tun0 10.8.0.1/24']],
+  notes:['<b>按 Host/SNI 判定</b>：备案域名正常，未备案的 *.syscall.cn 被云备案拦截层劫持','反代链路实测 200 / 32 KB 正常，拦截发生在云边缘而非配置','MySQL 当前 inactive；nginx、BIND、Redis、frps、Docker 均在线'],
+  svc:[{n:'nginx 公网网关',p:':80 / :443',s:1},{n:'frps 服务端',p:':20010',s:1},{n:'BIND 递归 DNS',p:':53',s:1},{n:'MySQL 数据库',p:':3306',s:0},{n:'Redis 缓存',p:':6379',s:1},{n:'RustDesk 中继',p:':21115-21119',s:1},{n:'redroid 云手机',p:':5555',s:1},{n:'抢课系统',p:':15555',s:1},{n:'文件分发站',p:':8080',s:1},{n:'OpenIM 即时通讯',p:':443',s:1},{n:'Samba 文件共享',p:'smbd/nmbd',s:1},{n:'OpenVPN 服务端',p:'openvpn@server',s:1}]},
  {k:'lan',idx:'N07',ico:'🔀',nm:'局域网总线 · 千兆',ip:'192.168.1.0/24',pos:[0,1.3,0],kind:'lan',
   role:'LAN BUS · 二层交换',
   desc:'家庭<b>千兆局域网主干</b>。各节点以 eth0 有线接入光猫交换面，同时启用 wlan0 无线地址作为备用链路，形成有线无线双活。',
@@ -270,22 +273,22 @@ var NODES=[
   svc:[{n:'二层转发（无应用服务）',p:'1000BASE-T',s:1}]},
  {k:'n50',idx:'N03',ico:'🟢',nm:'Edge · 1.50 边缘节点',ip:'192.168.1.50 / .51',pos:[-6.0,-1.6,1.2],kind:'edge',
   role:'EDGE · 门户宿主 / 代理出口',
-  desc:'<b>本页宿主</b>，也是网络的代理出口与防护节点：对外提供 nginx 边缘服务与门户站，对内运行 Hysteria2 代理客户端、CrowdSec 防护与 OpenVPN 接入端。',
-  specs:[['型号','Orange Pi Zero 3'],['内核','6.1.31-sun50iw9 · aarch64'],['CPU','4 核 ARM'],['内存','1.9 GiB'],['系统','Ubuntu 22.04.5 LTS'],['磁盘','29 G'],['eth0','192.168.1.50/24'],['wlan0','192.168.1.51/24']],
-  notes:['<b>门户站部署于此</b>：8888 HTTPS，8887 HTTP','Hysteria2 提供本地 SOCKS5(:1080) 与 HTTP(:8080) 代理出口','CrowdSec 与 1.40 LAPI 联动，实时封禁恶意扫描 IP'],
-  svc:[{n:'家庭门户站',p:':8888 HTTPS',s:1},{n:'nginx 边缘网关',p:':80 / :8088',s:1},{n:'Hysteria2 SOCKS5',p:':1080',s:1},{n:'Hysteria2 HTTP',p:':8080',s:1},{n:'CrowdSec bouncer',p:'ipset',s:1},{n:'CrowdSec 封禁墙',p:':8088',s:1},{n:'OpenVPN 客户端',p:'tun0',s:1},{n:'vnStat 流量统计',p:'eth0/wlan0',s:1},{n:'CGI 探针',p:'fcgiwrap',s:1}]},
+  desc:'<b>本页宿主</b>，也是网络的代理出口与防护节点：对外提供 nginx 边缘服务与门户站，对内运行 Hysteria2 代理客户端、nginx 与 fail2ban。CrowdSec 和 OpenVPN 当前未运行。',
+  specs:[['型号','Orange Pi Zero 3'],['内核','6.1.31-sun50iw9 · aarch64'],['CPU','4 核 ARM'],['内存','1.9 GiB（已用 1.2 G）'],['系统','Ubuntu 22.04.5 LTS'],['磁盘','28.3 G（已用 75.3%）'],['eth0','192.168.1.50/24'],['wlan0','192.168.1.51/24'],['在线','5 天 20 小时']],
+  notes:['<b>门户站部署于此</b>：8888 HTTPS，8887 HTTP','Hysteria2 提供本地 SOCKS5(:1080) 与 HTTP(:8080) 代理出口','nginx、fail2ban、Hysteria2、portal-loadd 正常；CrowdSec 与 OpenVPN 未运行'],
+  svc:[{n:'家庭门户站',p:':8888 HTTPS',s:1},{n:'nginx 边缘网关',p:':80 / :8088',s:1},{n:'Hysteria2 SOCKS5',p:':1080',s:1},{n:'Hysteria2 HTTP',p:':8080',s:1},{n:'CrowdSec bouncer',p:'ipset',s:0},{n:'CrowdSec 封禁墙',p:':8088',s:0},{n:'OpenVPN 客户端',p:'tun0',s:0},{n:'vnStat 流量统计',p:'eth0/wlan0',s:1},{n:'CGI 探针',p:'fcgiwrap',s:1}]},
  {k:'n40',idx:'N04',ico:'🗄',nm:'App · 1.40 应用存储',ip:'192.168.1.40 / .41',pos:[2.1,-1.6,2.4],kind:'app',
   role:'APP / STORAGE · 数据中枢',
-  desc:'家庭<b>私有云与数据中枢</b>：Docker 承载 Immich AI 照片库与 OpenList 网盘聚合，通过 frpc 向云端 frps 建反向隧道，同时是 CrowdSec LAPI 决策中心与 DDNS 更新端。',
-  specs:[['型号','Orange Pi Zero 3'],['内核','6.1.31-sun50iw9 · aarch64'],['CPU','4 核 ARM'],['内存','1.9 GiB'],['系统','Ubuntu 22.04.5 LTS'],['磁盘','58 G'],['eth0','192.168.1.40/24'],['wlan0','192.168.1.41/24']],
-  notes:['<b>home.syscall.cn 证书持有方</b>，门户站复用该 TrustAsia DV 证书','Immich 智能搜索为 CLIP ViT-B/32，中文查询需转英文','4 个容器常驻：immich_server / postgres / redis / openlist'],
-  svc:[{n:'Immich 照片库',p:':2283 / :2284',s:1},{n:'OpenList 网盘',p:':5244 / :5245',s:1},{n:'DDNS-GO',p:':9876',s:1},{n:'CrowdSec LAPI',p:':8080',s:1},{n:'Docker 引擎',p:'4 容器',s:1},{n:'frpc 客户端',p:'→ :20010',s:1}]},
+  desc:'家庭<b>私有云与数据中枢</b>：Docker 承载 Immich AI 照片库与 OpenList 网盘聚合，通过 frpc 向云端 frps 建反向隧道，同时负责 DDNS 更新。CrowdSec LAPI 当前未运行。',
+  specs:[['型号','Orange Pi Zero 3'],['内核','6.1.31-sun50iw9 · aarch64'],['CPU','4 核 ARM'],['内存','1.9 GiB（已用 1.2 G）'],['系统','Ubuntu 22.04.5 LTS'],['磁盘','57.2 G（已用 46.8%）'],['eth0','192.168.1.40/24'],['wlan0','192.168.1.41/24'],['在线','111 天 21 小时']],
+  notes:['<b>home.syscall.cn 证书持有方</b>，门户站复用该 TrustAsia DV 证书','Immich 智能搜索为 CLIP ViT-B/32，中文查询需转英文','5 个容器运行正常：bark / immich_server / immich_postgres / immich_redis / openlist','CrowdSec LAPI 未运行；frpc 与 DDNS-GO 正常'],
+  svc:[{n:'Immich 照片库',p:':2283 / :2284',s:1},{n:'OpenList 网盘',p:':5244 / :5245',s:1},{n:'DDNS-GO',p:':9876',s:1},{n:'CrowdSec LAPI',p:':8080',s:0},{n:'Docker 引擎',p:'5 容器',s:1},{n:'frpc 客户端',p:'→ :20010',s:1}]},
  {k:'n30',idx:'N08',ico:'🛠',nm:'Build · 1.30 9400F',ip:'192.168.1.30',pos:[-2.1,-1.6,3.2],kind:'build',
   role:'BUILD / STORAGE · x86 构建机',
-  desc:'自建 <b>x86 构建与试验机</b>：承担 Android 打包（ScreenTimeApp）、大规模容器试验，同时是<b>摄像头照片的 NFS 源</b>（1.40 只读挂载）。6 线程 i5-9400F + 15 G 内存 + 916 G 数据盘，局域网内唯一具备完整 Docker 编排能力的主机。',
-  specs:[['主机名','shj9400fserver'],['CPU','Intel i5-9400F · 6 线程'],['内存','15.4 GiB'],['系统','Ubuntu 26.04.1 LTS'],['内核','7.0.0-42-generic'],['系统盘','216 G'],['数据盘','916 G exFAT /mnt/data'],['eth0','192.168.1.30'],['在线','16 天']],
-  notes:['<b>NFS 只读导出</b> /mnt/data/camera-nfs → 1.40，供 Immich 外部库读取','Docker 常驻 101 容器：agent-discovery / DNS 多平面试验栈、capindex、polyglot','Hysteria2 客户端提供 1080 SOCKS5 / 8080 HTTP，出口端为 Azure','Android 构建仅此一台（ARM 机器跑不了 aapt2）'],
-  svc:[{n:'ScreenTime API',p:':18765',s:1},{n:'NFS 摄像头存储',p:':2049 ro',s:1},{n:'agent-dns 试验栈',p:':8053/:5353',s:1},{n:'Plane 控制/数据面',p:':8063/:8064',s:1},{n:'CLIProxyAPI',p:'cliproxyapi',s:1},{n:'Hysteria2 客户端',p:':1080/:8080',s:1},{n:'nginx 构建站',p:':18070/:18090',s:1},{n:'Docker 引擎',p:'101 容器',s:1},{n:'capindex',p:':18071',s:1},{n:'polyglot 服务',p:':18091/:18092',s:1}]},
+  desc:'自建 <b>x86 构建与试验机</b>：承担 Android 打包（ScreenTimeApp）、大规模容器试验，同时是<b>摄像头照片的 NFS 源</b>。当前 ICMP 与 SSH 均不可达，相关构建、NFS、容器与代理服务暂离线。',
+  specs:[['主机名','shj9400fserver'],['CPU','Intel i5-9400F · 6 线程'],['内存','15.4 GiB'],['系统','Ubuntu 26.04.1 LTS'],['内核','7.0.0-42-generic'],['系统盘','216 G'],['数据盘','916 G exFAT /mnt/data'],['eth0','192.168.1.30'],['当前状态','不可达 / 离线']],
+  notes:['<b>当前 ICMP / SSH 均不可达</b>：ScreenTime、NFS、Docker 试验栈、Hysteria2 与构建站暂不可用','恢复后 NFS 只读导出 /mnt/data/camera-nfs → 1.40，供 Immich 外部库读取','该机常驻约 101 个容器：agent-discovery / DNS 多平面试验栈、capindex、polyglot','Android 构建仅此一台（ARM 机器跑不了 aapt2）'],
+  svc:[{n:'ScreenTime API',p:':18765',s:0},{n:'NFS 摄像头存储',p:':2049 ro',s:0},{n:'agent-dns 试验栈',p:':8053/:5353',s:0},{n:'Plane 控制/数据面',p:':8063/:8064',s:0},{n:'CLIProxyAPI',p:'cliproxyapi',s:0},{n:'Hysteria2 客户端',p:':1080/:8080',s:0},{n:'nginx 构建站',p:':18070/:18090',s:0},{n:'Docker 引擎',p:'101 容器',s:0},{n:'capindex',p:':18071',s:0},{n:'polyglot 服务',p:':18091/:18092',s:0}]},
  {k:'oray',idx:'N05',ico:'🌫',nm:'SD-WAN · 蒲公英 X1',ip:'192.168.1.3',pos:[6.0,-1.6,0.4],kind:'sdwan',
   role:'SD-WAN · 异地组网',
   desc:'贝锐蒲公英 X1 异地组网设备，以 <b>AP 模式 / 二级路由</b>接入。用于跨地域设备互联与内网穿透，无公网 IP，P2P 失败时自动回落中继。',
@@ -330,15 +333,16 @@ themeColors();
 
 /* ── 状态（由 /api/load 更新）── */
 var ST={};   /* k -> {status,metrics,age} */
+var STATIC_OFF={n30:1};
 function statusColor(k){
   var s=ST[k];
-  if(!s)return TC.idle;
+  if(!s)return STATIC_OFF[k]?TC.bad:TC.idle;
   if(s.status==='ok')return TC.ok;
   if(s.status==='no_metrics')return TC.warn;
   return TC.bad;
 }
 function statusText(k){
-  var s=ST[k];if(!s)return '未知';
+  var s=ST[k];if(!s)return STATIC_OFF[k]?'离线':'未知';
   if(s.status==='ok')return '在线';
   if(s.status==='no_metrics')return '无指标面';
   return '不可达';
@@ -377,7 +381,8 @@ function makeLabel(n){
   g.fillStyle=TC.dim;g.font='400 46px ui-monospace,Menlo,monospace';
   g.fillText(n.ip,W/2,160);
   g.fillStyle=TC.faint;g.font='400 38px ui-monospace,Menlo,monospace';
-  g.fillText(n.svc.length?(n.svc.length+' 项运行服务'):'链路节点',W/2,232);
+  var online=n.svc.filter(function(s){return s.s;}).length;
+  g.fillText(n.svc.length?(online+' / '+n.svc.length+' 项服务在线'):'链路节点',W/2,232);
   var t=new THREE.CanvasTexture(c);t.encoding=THREE.sRGBEncoding;t.anisotropy=4;
   var sp=new THREE.Sprite(new THREE.SpriteMaterial({map:t,transparent:true,depthWrite:false,depthTest:false}));
   sp.scale.set(5.2,1.52,1);sp.position.set(0,1.62,0);sp.renderOrder=20;
@@ -414,12 +419,14 @@ function buildScene(){
     var mid=A.clone().add(B).multiplyScalar(.5);
     mid.y+=Math.abs(A.y-B.y)>.5?0.55:1.5;
     var curve=new THREE.CatmullRomCurve3([A,mid,B]);
-    var col=L.t==='tun'?TC.tun:TC.link;
+    var dead=STATIC_OFF[L.a]||STATIC_OFF[L.b];
+    var col=dead?TC.bad:(L.t==='tun'?TC.tun:TC.link);
+    var baseOp=dead?0.18:TC.linkOp;
     var tube=new THREE.Mesh(
       new THREE.TubeGeometry(curve,40,0.036,6,false),
-      new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:TC.linkOp,blending:TC.blend,depthWrite:false})
+      new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:baseOp,blending:TC.blend,depthWrite:false})
     );
-    tube.userData={a:L.a,b:L.b,i:i,base:TC.linkOp};
+    tube.userData={a:L.a,b:L.b,i:i,base:baseOp};
     root.add(tube);
     linkObjs.push({L:L,curve:curve,mesh:tube,col:col});
 
@@ -427,7 +434,7 @@ function buildScene(){
     var np=Math.round(curve.getLength()/2.4)+2;
     for(var p=0;p<np;p++){
       var s=new THREE.Mesh(new THREE.SphereGeometry(0.055,8,8),
-        new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:.9,blending:TC.blend,depthWrite:false}));
+        new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:dead?0.18:0.9,blending:TC.blend,depthWrite:false}));
       s.userData={curve:curve,t:p/np,spd:L.t==='tun'?0.09:0.15,link:i};
       root.add(s);particles.push(s);
     }
@@ -606,10 +613,10 @@ function openPanel(k){
   document.getElementById('pRole').textContent=n.idx+' · '+n.role;
   var svcHtml='';
   if(n.svc.length){
-    svcHtml='<div class="p-sub">运行服务<span class="cnt">'+n.svc.length+'</span></div><ul class="svc">'+
+    svcHtml='<div class="p-sub">服务状态<span class="cnt">'+n.svc.length+'</span></div><ul class="svc">'+
       n.svc.map(function(s){
         return '<li><span class="s-dot'+(s.s?'':' off')+'"></span><span class="s-n">'+esc(s.n)+
-               '</span><span class="s-p">'+esc(s.p)+'</span></li>';
+               (s.s?'':' <em>离线</em>')+'</span><span class="s-p">'+esc(s.p)+'</span></li>';
       }).join('')+'</ul>';
   }else{
     svcHtml='<div class="p-sub">运行服务<span class="cnt">0</span></div><div class="kv"><span>纯链路节点，不承载应用服务</span></div>';
@@ -694,7 +701,7 @@ function onMove(e){
   }
   if(k){
     var n=byK[k];
-    tipEl.innerHTML=esc(n.nm)+'<span class="t-ip">'+esc(n.ip)+' · '+statusText(k)+' · '+n.svc.length+' 服务</span>';
+    tipEl.innerHTML=esc(n.nm)+'<span class="t-ip">'+esc(n.ip)+' · '+statusText(k)+' · '+n.svc.filter(function(s){return s.s;}).length+' / '+n.svc.length+' 服务在线</span>';
     tipEl.style.left=Math.min(pointerXY.x+16,canvas.clientWidth-230)+'px';
     tipEl.style.top=(pointerXY.y+18)+'px';
     tipEl.classList.add('on');
@@ -770,7 +777,7 @@ strip.addEventListener('click',function(e){
 /* ── 实时数据 ── */
 var LIVE={timer:null,fail:0};
 function fetchLive(){
-  fetch((location.hostname==='info.syscall.cn'||/\.github\.io$/.test(location.hostname)?'https://family-portal-api.dreamstevealex.workers.dev':'')+'/api/load',{cache:'no-store'}).then(function(r){
+  fetch((location.hostname==='info.syscall.cn'||/\.github\.io$/.test(location.hostname)?'https://home.syscall.cn:8888':'')+'/api/load',{cache:'no-store'}).then(function(r){
     var ct=r.headers.get('content-type')||'';
     if(!r.ok)throw new Error('HTTP '+r.status);
     if(ct.indexOf('json')<0)throw new Error('接口未接入');
@@ -799,8 +806,9 @@ function paintStatus(){
   });
   document.querySelectorAll('.chip').forEach(function(c){
     var i=c.querySelector('i');
-    if(i)i.style.background=statusText(c.dataset.k)==='在线'?'var(--ok)':
-      (statusText(c.dataset.k)==='未知'?'var(--txt-faint)':'var(--warn)');
+    var st=statusText(c.dataset.k);
+    if(i)i.style.background=st==='在线'?'var(--ok)':
+      (st==='无指标面'?'var(--warn)':(st==='不可达'||st==='离线'?'var(--bad)':'var(--txt-faint)'));
   });
 }
 
@@ -883,6 +891,7 @@ function init(){
   raycaster=new THREE.Raycaster();pointer=new THREE.Vector2();clock=new THREE.Clock();
 
   buildScene();
+  paintStatus();
   window.addEventListener('resize',resize);
   document.getElementById('loading').classList.add('hide');
   animate();
