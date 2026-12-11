@@ -732,6 +732,58 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(-
 @media(prefers-reduced-motion:reduce){
   .card,.btn-primary,.btn-ghost,.a-link,.htag{transition:none}
 }
+/* ── 间距与对齐修正 ───────────────────────────────────────── */
+.hero-l>.eyebrow{align-self:flex-start}
+.hero-foot>div{display:block;flex:0 0 auto;min-width:0}
+.hero-foot dt,.hero-foot dd{white-space:nowrap}
+.hp-rows>div{grid-template-columns:minmax(78px,88px) minmax(0,1fr)}
+.hp-rows dt,.hp-rows dd{min-width:0}
+.sec-head{grid-template-columns:minmax(112px,142px) minmax(0,1fr)}
+.sec-num,h2,.sec-head p{min-width:0}
+.card{display:flex;flex-direction:column}
+.c-top{flex:0 0 auto}
+.c-top .badges{flex:0 0 auto}
+.c-name,.c-desc,.c-meta{min-width:0}
+.c-desc{width:100%}
+.c-meta{margin-top:auto}
+.ban-stat b{line-height:1.15}
+.ban-stat span{display:block;margin-top:7px}
+.ban-tools{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;align-items:center;gap:10px}
+#ban-q{min-width:0;width:100%}
+.ban-live{white-space:nowrap}
+.author>div{min-width:0}
+.a-name,.a-role,.a-org{overflow-wrap:anywhere}
+.nav-in{min-width:0}
+.nav-links{min-width:0}
+@media(max-width:820px){
+  .hero-grid{grid-template-columns:minmax(0,1fr);gap:36px}
+  .hero-l,.hero-panel{max-width:none}
+}
+@media(max-width:700px){
+  .wrap{padding:0 18px}
+  header{padding:64px 0 52px}
+  h1{letter-spacing:-.045em}
+  .hero-tags{row-gap:8px}
+  .hero-cta{display:grid;grid-template-columns:1fr;gap:10px}
+  .hero-cta .btn-primary,.hero-cta .btn-ghost{width:100%;justify-content:center}
+  .hero-foot{grid-template-columns:1fr;gap:12px}
+  .hero-panel{padding:20px 18px}
+  .hp-rows>div{display:grid;grid-template-columns:1fr;gap:5px;padding:12px 0}
+  .hp-rows dt{font-size:9px;letter-spacing:1.1px;padding-top:0}
+  .hp-rows dd{padding-left:0;font-size:12px;line-height:1.62}
+  .sec-head{grid-template-columns:1fr;row-gap:7px}
+  .card{padding:18px 16px}
+  .ban-tools{display:grid;grid-template-columns:1fr;gap:9px}
+  .ban-live{white-space:normal}
+  .ban-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .ban-stat{padding:16px 14px}
+  .author{padding:22px 18px;gap:18px}
+  .author .avatar{width:68px;height:68px;border-radius:18px}
+  .a-links{display:grid;grid-template-columns:1fr;gap:8px}
+  .a-link{width:100%;justify-content:flex-start;overflow-wrap:anywhere}
+  .foot-in{align-items:flex-start}
+}
+
 </style>
 <script>/* 首帧前决定主题，避免闪白/闪黑；默认跟随系统，手动切换后记忆 */
 (function(){var t=null;try{t=localStorage.getItem('theme')}catch(e){}
@@ -948,12 +1000,12 @@ try{document.documentElement.setAttribute('data-theme',t)}catch(e){}})();
   <div class="sec-head reveal">
     <div class="sec-num">04 / SECURITY</div>
     <h2>已封禁 IP</h2>
-    <p>两台家庭节点上 fail2ban 的永久封禁记录（<code>bantime=-1</code>，全端口 reject）。全部封禁地址完整展示（共 978 条），点击任意一行可复制 IP。</p>
+    <p>两台家庭节点上 fail2ban 的永久封禁记录（<code>bantime=-1</code>，全端口 reject）。全部封禁地址完整展示，点击任意一行可复制 IP。</p>
   </div>
   <div class="ban-stats reveal">
     <div class="ban-stat"><b id="bst-total">—</b><span>封禁总数</span></div>
-    <div class="ban-stat"><b id="bst-40">—</b><span>1.40 节点</span></div>
-    <div class="ban-stat"><b id="bst-local">0</b><span>本机（1.50）</span></div>
+    <div class="ban-stat"><b id="bst-40">—</b><span>IPv4 地址</span></div>
+    <div class="ban-stat"><b id="bst-local">—</b><span>数据源节点</span></div>
     <div class="ban-stat"><b id="bst-v6">—</b><span>IPv6 地址</span></div>
   </div>
   <div class="ban-tools reveal">
@@ -986,7 +1038,7 @@ try{document.documentElement.setAttribute('data-theme',t)}catch(e){}})();
       <button id="ban-next" type="button">下一页</button>
       <span id="ban-page" class="ban-pageinfo">—</span>
     </div>
-    <p class="ban-hint">数据快照：2026-12-08，来源 1.40 的 fail2ban 数据库（969 IPv4 + 9 IPv6）。点击行可复制 IP。</p>
+    <p class="ban-hint">实时数据源：1.40 / 1.50 fail2ban 聚合，页面加载后自动更新统计与列表。点击行可复制 IP。</p>
   </div>
 </section>
 
@@ -1506,7 +1558,8 @@ function _syncThemeBtn(){
   }
   function stat(){
     $('bst-total').textContent = DATA.length;
-    $('bst-40').textContent = DATA.length;
+    $('bst-40').textContent = DATA.filter(r => !r[0].includes(':')).length;
+    $('bst-local').textContent = '2';
     $('bst-v6').textContent = DATA.filter(r => r[0].includes(':')).length;
   }
   function bind(){
